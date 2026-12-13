@@ -1,0 +1,209 @@
+// Yeni binalar: her binanın beş odası ve baştan sona süren bir hikâyesi var. Aletler ve el işleri isler.js'tekilerle aynıdır; burada yalnız oda verisi durur.
+// Oda: [anahtar, tür, müşteri kartı, oda ayarları, adımlar]. Adım: [k, not, son, {istenirse ad, kisa, dur, gece}]. Anahtarlar küçük harf (dukkan.js kaydı öyle ister).
+(() => {
+'use strict';
+const ADIM = { // el işlerinin ortak adı, kısa tarifi ve aleti
+  kir: ['Eski karoyu kır', 'Çekici karonun üstüne getir, basılı tut: kendi vurur.', 'cekic'], harc: ['Eski harcı kazı', 'Duvarda kalan harcı raspayla sök.', 'raspa'], yapis: ['Yapıştırıcı çek', 'Tekneden yapıştırıcı al, dişli malayla uzun uzun tara.', 'tarak'],
+  diz: ['Karoları diz', 'Alt sıradan başla, parmağını gezdir.', 'fayans'], cevir: ['Deseni denkleştir', 'Yanlış duran karoya dokun, dönsün. Desen tamamlansın.', 'cevir'], tokmak: ['Tokmakla hizala', 'Tokmağı sarı yananların üstüne getir, basılı tut.', 'tokmak'],
+  derz: ['Derz doldur', 'Tekneden derz al, aralara bastırarak sür.', 'derz'], sil: ['Süngerle parlat', 'Islak süngeri gezdir, bulanıklığı sil.', 'sunger'],
+  civi: ['Çivileri göm', 'Çekici çivinin üstüne getir, basılı tut: kendi çakar.', 'cekic'], macun: ['Macunla', 'Tekneden macun al, sarı noktalara bastır.', 'spatula'], makine: ['Zımpara makinesi', 'Makineyi tahtanın yönünde, hiç durmadan gezdir.', 'makine'],
+  supur: ['Tozu süpür', 'Talaşı süpür, cilaya toz kalmasın.', 'supurge'], vernik: ['İlk kat vernik', 'Yünü verniğe batır, uzun uzun çek.', 'vernik'], cila: ['Son kat', 'Son katı sür, zemin ışığı yansıtsın.', 'vernik'],
+  sok: ['Eski boyayı kazı', 'Raspayı bastırıp sür, kat kat boya dökülsün.', 'raspa'], zimpara: ['Zımparala', 'Zımparayı gezdir, pürüz kalmasın.', 'zimpara'], astar: ['Astarla', 'Ruloyu astara batır, her yeri kapla.', 'rulo'], boya: ['Boya', 'Ruloyu boyaya batır, uzun uzun çek.', 'rulo'], parlat: ['Pirinci parlat', 'Kararmış pirinci süngerle ovala.', 'bez'],
+  islat: ['Kağıdı ıslat', 'Suyu püskürt, eski kağıt yumuşasın.', 'su'], soy: ['Eski kağıdı sök', 'Raspayı kağıdın altına sok, soy.', 'raspa'], tutkal: ['Tutkal sür', 'Ruloyu tutkala batır, duvarı kapla.', 'tutkal'], ser: ['Kağıdı ser', 'Topu tavandan tut, aşağı çek: kağıt açılır.', 'top'], duzle: ['Kabarcıkları al', 'Kağıt fırçasını kabarcıkların üstünden geçir.', 'kfirca'],
+  kaz: ['Kabaran boyayı kazı', 'Raspayı gezdir, kabuklar yere dökülsün.', 'raspa'], bant: ['Çatlağı bantla', 'Bandı çatlağın üstünden baştan sona geçir.', 'bant'], saten: ['Saten çek', 'Tekneden saten al, uzun uzun çek.', 'mala'], avize: ['Avizeyi as', 'Avizeyi göbeğin ortasına getir, basılı tut.', 'avize'],
+  dos: ['Balıksırtı diz', 'Parmağını gezdir, parkeler yerine otursun.', 'lama'] };
+const DUR = { kaz: ['Kazı', 'Bastırıp sür,', 'kabuk kalmasın'], avize: ['As', 'Göbeğin ortasına', 'getir, basılı tut'] };
+
+const BINA = [
+  { g: 'otel', ad: 'Nergis Oteli', kim: 'Levent Bey', bitti: 'Bitti! Otel ilk misafirini bekliyor.', don: 'Otele dön', haber: 'Nergis Oteli', oda: [
+    ['okapi', 'kapi', { ucret: 5000, yer: '302 numaralı kapı · kazımadan bordoya', iste: 'Bordo kapı', soz: 'Bu oteli babam işletirdi. Bahara açacağım dedim, herkes güldü. İlk bu kapıdan başlayalım: 302, annemle babamın balayı odası. Bordo olsun, kolu da parlasın.', iyi: 'Kapıyı açarken elim titredi. Tam eskisi gibi.', orta: 'Güzel oldu. Gece ışığında kusuru görünmez.', kotu: 'Usta, misafir bu kapıyı görüp geri döner.' }, { renk: '#6d1a26', gece: 'Astar bir gece kurusun…' }, [
+      ['sok', 'Her müdür bir kat boya sürmüş. Raspayı bastır, oluk aralarına kadar kazı. Altı meşeymiş, bakalım doğru mu.', 'Doğruymuş, masif meşe!'],
+      ['zimpara', 'Damar yönünde gezdir. Otel kapısı bu, elini süren hisseder.', 'Pürüzsüz. Kırk yıllık boya yere indi.', { dur: ['Zımparala', 'Damar yönünde,', 'bütün kapıda'] }],
+      ['astar', 'Koyu renk astarsız tutmaz. Tepsiye batır, göbeklerin içini de kapla.', 'Astar tamam. Sabaha kurur.', { gece: 1 }],
+      ['boya', 'Günaydın usta. Bordo rengi nazlıdır, izi belli eder. Uzun uzun, hiç durmadan çek.', 'İşte otel kapısı buna denir!'],
+      ['parlat', 'Bu kolu binlerce misafir tutmuş. Süngeri gezdir, altın gibi parlasın.', 'Pırıl pırıl. 302 hazır!', { ad: 'Kolu parlat' }] ]],
+    ['olobi', 'fayans', { ucret: 5500, yer: 'Lobi zemini · kırmadan damalı mermere', iste: 'Siyah beyaz mermer', soz: 'Lobinin karoları elli yıldır bavul tekerleği yiyor, sağlamı kalmadı. Siyah beyaz mermer döşe, dama tahtası gibi. Misafir içeri girince dursun, bir yere baksın.', iyi: 'Ayakkabımı çıkarıp yürüdüm üstünde!', orta: 'Oturdu. Halıyı da şuraya atarım, olur biter.', kotu: 'Dama tahtası dedim, yapboz olmuş.' }, { sat: 7, dama: 1, vurma: 'Kenar taşına', gece: 'Yapıştırıcı bir gece tutsun…' }, [
+      ['kir', 'Bu sefer yerdeyiz usta. Karonun üstüne getir, basılı tut. Kenardaki taş bordür kalacak, ona vurma.', 'Moloz dizboyu ama zemin sağlam.', { kisa: 'Çekici karonun üstüne getir, basılı tut: kendi vurur.' }],
+      ['yapis', 'Mermer ağırdır, altında boşluk sevmez. Yapıştırıcıyı bol bol tara.', 'Yol yol, boşluk yok.'],
+      ['diz', 'Bir siyah, bir beyaz. Sırasını ben ayarladım, sen alttan başla, gezdir.', 'Dama tahtası ortaya çıktı.', { ad: 'Mermeri diz' }],
+      ['tokmak', 'Ayağa takılan mermer olmaz. Sarı yananlara lastik tokmakla vur, otursun.', 'Bilye koysan yuvarlanmaz.'],
+      ['derz', 'Yapıştırıcı tuttu. Derzi bastırarak doldur, su altına geçmesin.', 'Aralar dolu.'],
+      ['sil', 'Süngeri gezdir, mermer ışığı yakalasın.', 'Avizenin yansıması yerde!'] ]],
+    ['otavan', 'tavan', { ucret: 6000, yer: 'Balo salonu tavanı · kazımadan avizeye', iste: 'Yaldızlı beyaz tavan', soz: 'Burada düğünler yapılırdı. Dans edenler tavana bakmaktan ayağını şaşırırmış. Şimdi bakan korkuyor, kafasına düşecek diye. Yaldızlarıyla beraber geri getir şunu.', iyi: 'İlk düğünü burada yapacağım. Davetlisin usta!', orta: 'Yukarısı toparlandı. Dans edilir.', kotu: 'Düğün sahibine bunu nasıl göstereyim?' }, { renk: '#f5f1e8', gece: 'Alçı bir gece kurusun…' }, [
+      ['kaz', 'Yüz yıllık sigara dumanı bu. Kabuğu indir; kabartmalara dokunma, onlar el işi.', 'Duman gitti, çatlaklar çıktı.'],
+      ['bant', 'Üst katta yürüdükçe bu çatlak oynar. File bandı baştan sona geçir.', 'Çatlak bağlandı.'],
+      ['saten', 'Salon büyük, malayı uzun çek. Kısa hamle iz bırakır.', 'Bandın yeri bile belli değil.', { gece: 1 }],
+      ['zimpara', 'Avize yanınca her iz gölge yapar. Mala izlerini al.', 'Düz. Işık tutsan gölge yok.', { dur: ['Zımparala', 'Mala izleri', 'gidene kadar'] }],
+      ['boya', 'Kırık beyaz. Yaldızı ustası sürecek, sen zemini kusursuz yap.', 'Yaldızlar ortaya çıktı!'],
+      ['avize', 'Dedenin avizesi depodan çıktı, tek ampulü bile kırılmamış. Ortaya getir, basılı tut.', 'Salon yeniden balo salonu!'] ]],
+    ['obar', 'parke', { ucret: 6000, yer: 'Bar parkesi · çividen cilaya', iste: 'Koyu ceviz cila', soz: 'Bu bara zamanında kimler oturmamış. Yerdeki her lekenin bir hikâyesi var ama koku da onlardan geliyor. Cevizin kendi rengi çıksın, üstüne koyu cila.', iyi: 'Bar taburelerini indirmeye kıyamıyorum.', orta: 'Loş ışıkta şahane durur.', kotu: 'Eski lekeler daha karakterliydi sanki.' }, { sivi: '#6b3a1c', gece: 'İlk kat bir gece kurusun…' }, [
+      ['civi', 'Tabure ayağı çivileri yerinden oynatmış. Hepsinin başını göm, yoksa makinenin kağıdı yırtılır.', 'Çiviler içeride.'],
+      ['macun', 'Deliklere ve çatlaklara bas. İçki hep oradan sızmış.', 'Sızacak yer kalmadı.'],
+      ['makine', 'Tahta boyunca, hiç durmadan. Elli yılın lekesi gidiyor.', 'Altından ceviz çıktı. Gerçek ceviz!'],
+      ['supur', 'Tozu uzun uzun çek. Koyu cila tek toz tanesini affetmez.', 'Tertemiz.'],
+      ['vernik', 'Koyu cilayı bol al, tahta boyunca sür.', 'Renk oturdu. Sabaha kalsın.', { ad: 'İlk kat cila' }],
+      ['cila', 'İkinci kat derinlik verir. Boş yer bırakma.', 'Barın ışıkları yere vurdu!'] ]],
+    ['osuit', 'kagit', { ucret: 6500, yer: 'Palmiyeli süit · sökmeden sermeye', iste: 'Palmiyeli kağıt', soz: 'En pahalı oda bu olacak. Yeşil çizgili kağıt hastane koridoru gibi. Yerine palmiye istiyorum, içinde altın kuşlar var. İlk misafirler yarın geliyor usta, son iş bu.', iyi: 'İlk rezervasyon bu odaya geldi. Eline sağlık usta, oteli açtık!', orta: 'Yetişti ya, gerisi önemli değil.', kotu: 'Palmiyeler rüzgârda kalmış gibi.' }, {}, [
+      ['islat', 'Altında iki kat daha kağıt var. Bol su püskürt, hepsi birden yumuşasın.', 'Kabardı, kendi bırakıyor.'],
+      ['soy', 'Raspayı altına sok, şerit şerit gelsin.', 'Üç kat kağıt, üç devir. Duvar çıplak.'],
+      ['tutkal', 'Ağır kağıt bu, tutkalı esirgeme.', 'Duvar yapış yapış.'],
+      ['ser', 'Yaprağın yarısı bir şeritte, yarısı ötekinde. Tepeden başlat, süpürgeliğe kadar indir.', 'Yapraklar birleşti.'],
+      ['duzle', 'Altta hava kalmasın. Fırçayı kabarcıkların üstünden geçir.', 'Otel hazır. Kapıları aç!'] ]] ] },
+
+  { g: 'okul', ad: 'Kelebek İlkokulu', kim: 'Müdire Aysel Hanım', bitti: 'Bitti! Zil yine çalıyor.', don: 'Okula dön', haber: 'Kelebek İlkokulu', oda: [
+    ['ssinif', 'parke', { ucret: 5500, yer: 'Birinci sınıf zemini · çividen verniğe', iste: 'Açık kayın zemin', soz: 'Köyün okulu on iki yıldır kapalı, çocuklar her gün iki saat yol gidiyor. İzni aldım, eylüle açacağız. Önce birinci sınıf. Çocuk yere oturur, kıymık istemem.', iyi: 'Çoraplarımla baştan sona kaydım, kimse görmedi!', orta: 'Kıymık yok, bana yeter.', kotu: 'Çocuğun dizine ne yazık.' }, { sivi: '#d9a14e', gece: 'Vernik bir gece kurusun…' }, [
+      ['civi', 'Çivilerin hepsi başını kaldırmış. Çocuk ayağı bu, tek çivi kalmasın.', 'Tek tek gömüldü.'],
+      ['makine', 'Mürekkep lekeleri derin. Tahta boyunca, hiç durmadan sür.', 'Mürekkep gitti, kayın çıktı.'],
+      ['supur', 'Tebeşir tozu her yerde. Uzun uzun süpür.', 'Toz kalmadı.'],
+      ['vernik', 'Su bazlı vernik bu, kokmaz. Tahta boyunca çek.', 'Sınıf aydınlandı. Sıralar gelebilir!', { ad: 'Vernikle' }] ]],
+    ['syemek', 'fayans', { ucret: 6000, yer: 'Yemekhane duvarı · kırmadan derze', iste: 'Renk renk fayans', soz: 'Yemekhane deyince aklına ne gelir? Gri, değil mi? Ben renk istiyorum. Her çocuk kendi rengini bulsun, yemeğini karşısında yesin. Tezgâh köylünün hediyesi, ona vurma.', iyi: 'Kendime turuncuyu seçtim, önüne oturacağım.', orta: 'Rengârenk. Çocuklar kusura bakmaz.', kotu: 'Renkler güzel de işçilik sıfır aldı.' }, { gece: 'Yapıştırıcı bir gece tutsun…', vurma: 'Tezgâha' }, [
+      ['kir', 'Sararmış, çatlamış. Çekici yanaştır, basılı tut, hepsi insin.', 'Gri günler yerde.'],
+      ['harc', 'Altta tümsek kalırsa fayans oynar. Raspayı bastır, düzle.', 'Duvar dümdüz.'],
+      ['yapis', 'Uzun uzun tara, yol yol iz kalsın.', 'Duvar hazır.'],
+      ['diz', 'Renkleri karışık koy, yan yana aynı renk gelmesin. Ben kutuları karıştırdım.', 'Şeker kavanozu gibi!', { ad: 'Renkleri diz', gece: 1 }],
+      ['derz', 'Beyaz derz renkleri ayırır. Aralara bastır.', 'Her renk kendi karesinde.'],
+      ['sil', 'Süngeri gezdir, renkler uyansın.', 'Yemekhane bayram yeri!'] ]],
+    ['skapi', 'kapi', { ucret: 5500, yer: 'Sınıf kapısı · kazımadan sarıya', iste: 'Güneş sarısı', soz: 'Kapının her yerinde isim kazılı. Bir tanesi benim: Aysel, 2-B. O kalmasa da olur, yenileri kazınır nasılsa. Güneş sarısı yap, çocuk uzaktan görsün sınıfını.', iyi: 'Okulun en sevilen kapısı olacak bu!', orta: 'Sarı sarıdır. Eline sağlık.', kotu: 'Çocuklara boyatsaydım böyle olurdu.' }, { renk: '#f0b41e', gece: '' }, [
+      ['sok', 'Gri gitsin. Raspayı bastır; cama dokunma, o sağlam.', 'Ahşabı göründü. İsimler de gitti.'],
+      ['macun', 'Kazınan isimlerden kalan oyuklara macun bas.', '2-B tarihe karıştı.', { ad: 'Oyukları macunla' }],
+      ['boya', 'Güneş sarısı! Bir daha, bir daha çek. Alttan ahşap görünmesin.', 'Koridor aydınlandı!'],
+      ['parlat', 'Çocuk boyunda bir tokmak. Ovala, parlasın.', 'Pırıl pırıl, yazılısı sağlam.', { ad: 'Tokmağı parlat' }] ]],
+    ['sharita', 'kagit', { ucret: 6500, yer: 'Kütüphane duvarı · sökmeden haritaya', iste: 'Dünya haritası', soz: 'Bu köyden hiç çıkmamış çocuk var. Kütüphanenin duvarına koca bir dünya haritası istiyorum. Kitaptan başını kaldırınca okyanusu görsün.', iyi: 'Önünde yarım saat durdum. Daha gidecek çok yer varmış!', orta: 'Dünya yerinde duruyor, sorun yok.', kotu: 'Afrika ile Amerika yapışmış usta!' }, {}, [
+      ['soy', 'Kağıt zaten pes etmiş, ıslatmaya gerek yok. Raspayı sok, çek.', 'Duvar çıplak kaldı.'],
+      ['tutkal', 'Harita tek parça görünecek, boş yer bırakma.', 'Duvar hazır.'],
+      ['ser', 'Dört şerit, bir dünya. Tepeden başlat, aşağı çek.', 'Kıtalar birleşti!', { ad: 'Haritayı ser' }],
+      ['duzle', 'Okyanusun ortasında ada gibi kabarcık kalmış. Al hepsini.', 'Dünya duvarda!'] ]],
+    ['sspor', 'balik', { ucret: 7000, yer: 'Spor salonu · muşambadan parkeye', iste: 'Çizgili saha', soz: 'Yarın açılış var, kaymakam da geliyor. Salonun muşambası yırtık, top sekmiyor. Balıksırtı parke döşe, saha çizgilerini de çek. Zil çalmadan bitmesi lazım!', iyi: 'İlk topu ben attım. Basket! Okulumuz açıldı usta!', orta: 'Top sekiyor, gerisi kolay.', kotu: 'Beden dersi iptal galiba.' }, { saha: 1, sivi: '#c98a3c', gece: 'İlk kat bir gece kurusun…' }, [
+      ['soy', 'Muşambayı sök, altı beton. Raspayı kenarından sok.', 'Yırtık muşamba gitti.', { ad: 'Muşambayı sök', kisa: 'Raspayı muşambanın altına sok, soy.', dur: ['Sök', 'Raspayı altına sok,', 'muşamba gitsin'] }],
+      ['yapis', 'Çocuk zıplayacak bunun üstünde. Tutkalı eksik bırakma.', 'Zemin hazır.', { ad: 'Parke tutkalı çek' }],
+      ['dos', 'Bir sağa, bir sola. Gezdir, otursun.', 'Top artık seker.'],
+      ['vernik', 'Verniği çek, saha çizgileri de bu katta çıkacak.', 'Çizgiler çekildi!', { ad: 'Vernik ve çizgiler', dur2: ['Uzun uzun', 'çek'] }],
+      ['cila', 'Son kat, kaymaz cila. Her yeri kapla.', 'Zil çalabilir!', { dur2: ['Uzun uzun', 'çek'] }] ]] ] },
+
+  { g: 'sinema', ad: 'Yıldız Sineması', kim: 'Makinist Hulusi Amca', bitti: 'Bitti! Işıklar sönüyor, film başlıyor.', don: 'Sinemaya dön', haber: 'Yıldız Sineması', oda: [
+    ['cfuaye', 'kagit', { ucret: 6500, yer: 'Fuaye duvarı · sökmeden sermeye', iste: 'Altın yelpazeli lacivert', soz: 'Otuz yıl oldu, son filmi ben oynattım. Makinem hâlâ çalışıyor evladım. Burayı açıp bir film daha göstereceğim. Fuayeden başla: ilk günkü gibi lacivert, altın yelpazeli.', iyi: 'Gazoz tezgâhını da şuraya koyardık. Gözüm doldu.', orta: 'Afiş asınca kusuru kalmaz.', kotu: 'İlk günü hatırlıyorum, böyle değildi.' }, {}, [
+      ['islat', 'Sigara dumanı tutkalı taş gibi yapmış. Suyu bol püskürt.', 'Duman kokusu çıktı, demek ki çözüldü.'],
+      ['soy', 'Raspayla şerit şerit soy.', 'Otuz yıl yerde.'],
+      ['tutkal', 'Boş yer kalmasın, koyu kağıt kabarcığı hemen gösterir.', 'Tutkal tamam.'],
+      ['ser', 'Yelpazeler yan şeritte devam ediyor. Tepeden başlat, düz indir.', 'Yelpazeler açıldı.'],
+      ['duzle', 'Altın çizgi kırışık sevmez. Kabarcıkları al.', 'Fuaye seyirci bekliyor!'] ]],
+    ['csahne', 'parke', { ucret: 6500, yer: 'Perde önü sahnesi · çividen cilaya', iste: 'Koyu sahne cilası', soz: 'Filmden önce burada sanatçılar çıkardı. Ben de bir kere çıktım, şiir okudum, makara koptu diye oyalıyordum milleti. Tahtasını düzelt, açılış konuşmasını burada yapacağım.', iyi: 'Çıktım, gıcırdamadı. Konuşmamı da ezberledim.', orta: 'Işık gözüme vurunca zaten görmem.', kotu: 'Konuşurken düşersem senden bilirim.' }, { sivi: '#3d2415', gece: 'İlk kat bir gece kurusun…' }, [
+      ['civi', 'Dekorcular ne bulduysa çakmış. Hepsini göm.', 'Sahne çivisiz kaldı.'],
+      ['makine', 'Siyah boya kazınmaz, zımparalanır. Tahta boyunca sür.', 'Altı çammış, kızıl kızıl.'],
+      ['supur', 'Alkış tozu derdik biz buna. Süpür gitsin.', 'Tertemiz sahne.'],
+      ['vernik', 'Koyu cila at, spot ışığı geri yansımasın.', 'Koyusu tuttu.', { ad: 'Koyu cila' }],
+      ['cila', 'Son kat. Uzun uzun, perdeye kadar.', 'Sahne senin Hulusi Amca!'] ]],
+    ['ctavan', 'tavan', { ucret: 7000, yer: 'Salon tavanı · isten geceye', iste: 'Gece mavisi tavan', soz: 'Film başlamadan ışıklar sönerdi, tavan lacivert kalırdı. Çocuklar gökyüzü sanırdı. Sonra biri bej yaptı, sihir bozuldu. Gece mavisini geri ver.', iyi: 'Işığı söndürdüm, gökyüzü geldi. Teşekkür ederim evladım.', orta: 'Karanlıkta zaten gece.', kotu: 'Bu gökyüzü biraz bulutlu.' }, { renk: '#1f2c4f', gece: 'Alçı bir gece kurusun…' }, [
+      ['kaz', 'Bej kabukları indir. Güneşe ve basamaklı kenarlara dokunma.', 'Bej devri kapandı.'],
+      ['saten', 'Çatlak yok, şanslısın. Sateni uzun uzun çek.', 'Tavan tek parça.', { gece: 1 }],
+      ['zimpara', 'Koyu renk her izi bağırır. Mala izini iyi al.', 'Dümdüz.', { dur: ['Zımparala', 'Mala izleri', 'gidene kadar'] }],
+      ['boya', 'Gece mavisi. Batır, sür, yıldızlara yer aç.', 'Gece oldu!'] ]],
+    ['cgise', 'fayans', { ucret: 7500, yer: 'Gişe duvarı · kırmadan desene', iste: 'Yelpaze desenli karo', soz: 'Biletleri rahmetli eşim keserdi, bu pencerenin arkasında tanıştık. Duvarı yeşil desenliydi, yelpaze gibi. Aynı karoyu döktürdüm. Deseni tam tuttur, o görseydi hemen fark ederdi.', iyi: 'Tam böyleydi. Bir bilet kes bana usta, orta sıradan.', orta: 'O olsa bir şey derdi ama ben beğendim.', kotu: 'Desen kaymış evladım. O fark ederdi.' }, { gece: 'Yapıştırıcı bir gece tutsun…', cevir: 1, vurma: 'Gişe tezgâhına' }, [
+      ['kir', 'Hardal rengi karolar sonradan geldi. İndir hepsini, gişe tezgâhına vurma.', 'Hardal bitti.'],
+      ['yapis', 'Tekneden al, duvara uzun uzun tara.', 'Duvar hazır.'],
+      ['diz', 'Yönüne takılma, önce hepsi yapışsın.', 'Dizildi, desen karışık.'],
+      ['cevir', 'Yelpazenin dörtte biri her karoda. Yanlış durana dokun, dönsün.', 'Yelpazeler açıldı! Bir gece tutsun.', { gece: 1, dur2: 0 }],
+      ['derz', 'Aralara bastır, desen çizgi gibi ayrılsın.', 'Derz tamam.'],
+      ['sil', 'Süngeri gezdir, yeşil parlasın.', 'Gişe açık!'] ]],
+    ['ckapi', 'kapi', { ucret: 7000, yer: 'Salon kapısı · kazımadan kırmızıya', iste: 'Vişne kırmızısı', soz: 'Bu akşam film var usta! Kapının önünde kuyruk olacak. Salon kapısı kırmızıydı, yuvarlak camından içeri bakılırdı. Son işimiz bu. Sana en ön sırayı ayırdım.', iyi: 'Işıklar sönüyor, gel otur yanıma. Film başlıyor!', orta: 'Kimse kapıya bakmaz, herkes perdeye bakar.', kotu: 'Geç kalan seyirci gibi olmuş bu kapı.' }, { renk: '#a3161f', gece: 'Astar bir gece kurusun…' }, [
+      ['sok', 'Kahverengiyi kazı. Yuvarlak cama dokunma.', 'Ahşap göründü.'],
+      ['zimpara', 'Parlak boya pürüz gösterir. Her yerini gezdir.', 'Cam gibi oldu.', { dur: ['Zımparala', 'Damar yönünde,', 'bütün kapıda'] }],
+      ['astar', 'Kırmızı astarsız pembeye döner. Kapla.', 'Sabaha kurur.', { gece: 1 }],
+      ['boya', 'Vişne kırmızısı! Uzun çek, akmasın.', 'Kapı film yıldızı gibi.'],
+      ['parlat', 'Bu kolu kaç kuşak itti. Ovala.', 'Parladı. Film başlasın!', { ad: 'Kolu parlat' }] ]] ] },
+
+  { g: 'hamam', ad: 'Çeşmeli Hamam', kim: 'Hacer Hanım', bitti: 'Bitti! Kazan yandı, hamam tütüyor.', don: 'Hamama dön', haber: 'Çeşmeli Hamam', oda: [
+    ['hsicak', 'fayans', { ucret: 7000, yer: 'Sıcaklık duvarı · kırmadan mermere', iste: 'Açık mermer', soz: 'Dört kuşaktır bizim bu hamam. Kazan sönünce herkes otele çevir dedi, inat ettim. Önce sıcaklık duvarı: rutubetli çinileri sök, mermer döşe. Alttaki mermer sete vurma, iki yüz yıllık o.', iyi: 'Elimi koydum, serin serin. Tam hamam mermeri.', orta: 'Buhar basınca kusur kalmaz.', kotu: 'Dedem bu duvara terlik atardı.' }, { gece: 'Yapıştırıcı bir gece tutsun…', vurma: 'Mermer sete' }, [
+      ['kir', 'Kireç bağlamış, tak diye düşer. Çekici yanaştır, basılı tut.', 'Rutubet kokusu da gitti.'],
+      ['yapis', 'Sıcağa dayanıklı harç bu. Bol tara.', 'Duvar hazır.'],
+      ['diz', 'Alttan yukarı. Damarları birbirine yakıştır.', 'Duvar aydınlandı.', { ad: 'Mermeri diz' }],
+      ['tokmak', 'Mermer sert vurulmaz. Tokmakla tıkla, otursun.', 'Hepsi bir hizada.'],
+      ['derz', 'Su her yere girer. Aralara iyice bastır.', 'Su geçmez artık.'],
+      ['sil', 'Süngeri gezdir, damarlar çıksın.', 'Mermer terlemeye hazır!'] ]],
+    ['hkapi', 'kapi', { ucret: 7000, yer: 'Hamam kapısı · kazımadan yeşile', iste: 'Cam yeşili', soz: 'Bu kapıdan gelin hamamına girenler torunlarını getirdi. Üstündeki oyma el işi, boyadan görünmez olmuş. Oymasını geri çıkar, cam yeşili yap.', iyi: 'Oymaları çocukluğumdan beri görmemiştim!', orta: 'Yakıştı. Halkası da çınlıyor.', kotu: 'Oymanın içi dolmuş usta.' }, { renk: '#1d4a35', gece: 'Astar bir gece kurusun…' }, [
+      ['sok', 'Turkuaz da gitsin, kahve de. Oymaların içine kadar kazı.', 'Oymalar göründü!'],
+      ['macun', 'Kurt delikleri var. Macunu bastır, kapansın.', 'Delik kalmadı.', { ad: 'Delikleri macunla' }],
+      ['astar', 'Kapı hem buhar görecek hem yağmur. Astarı eksik etme.', 'Sabaha kurur.', { gece: 1 }],
+      ['boya', 'Cam yeşili. Uzun uzun çek.', 'Sokağın rengi değişti.'],
+      ['parlat', 'Halkayı ovala, misafir çalınca parlasın.', 'Çın çın!', { ad: 'Halkayı parlat' }] ]],
+    ['hsoyun', 'balik', { ucret: 7500, yer: 'Soyunmalık · hasırdan parkeye', iste: 'Kızıl balıksırtı', soz: 'Soyunmalıkta çay içilir, dedikodu yapılır. Asıl hamam burasıdır. Yerdeki hasır çürümüş, altı nem. Kızıl ağaçtan balıksırtı istiyorum, yalınayak basılacak.', iyi: 'Çayı koydum, dedikodu hazır. Gel otur!', orta: 'Havluyu serince kapanır.', kotu: 'Yalınayak basmaya korkuyorum.' }, { ton: '#e8b294', sivi: '#9c4a22', gece: 'İlk kat bir gece kurusun…' }, [
+      ['soy', 'Hasır da muşamba da çürük. Raspayı altına sok, kaldır.', 'Altı kuruymuş, çok şükür.', { ad: 'Çürük hasırı sök', kisa: 'Raspayı hasırın altına sok, soy.', dur: ['Sök', 'Raspayı altına sok,', 'hasır gitsin'] }],
+      ['yapis', 'Suya dayanıklı tutkal. Bol bol tara.', 'Zemin hazır.', { ad: 'Parke tutkalı çek' }],
+      ['dos', 'Kızıl parkeler çapraz çapraz otursun. Gezdir.', 'Balıksırtı tamam!'],
+      ['vernik', 'Islak ayak basacak, verniği esirgeme.', 'Kızılı çıktı.', { dur2: ['Uzun uzun', 'çek'] }],
+      ['cila', 'Son kat. Boş yer bırakma.', 'Nalınlar gelsin!', { dur2: ['Uzun uzun', 'çek'] }] ]],
+    ['hcini', 'fayans', { ucret: 8500, yer: 'Çini pano · kırmadan laleye', iste: 'Lale desenli çini', soz: 'Bu duvarda lale desenli çiniler vardı. Yarısı çalındı, yarısı döküldü. Çiniciye aynısını yaptırdım, altı ay sürdü. Her lale dört karodan olur; tek karo ters dursa gözüme batar.', iyi: 'Anneannemin anlattığı duvar buymuş. Dua ettim sana.', orta: 'Uzaktan bakınca tam tamına.', kotu: 'Altı ay bekledim, laleler ters dönmüş.' }, { gece: 'Yapıştırıcı bir gece tutsun…', cevir: 1, vurma: 'Taş sete' }, [
+      ['kir', 'Sağlam bir tane bile kalmamış, baktım. İndir.', 'Duvar boşaldı.'],
+      ['yapis', 'Tekneden al, uzun uzun tara.', 'Duvar hazır.'],
+      ['diz', 'Önce hepsini yerleştir, yönüne sonra bakarız.', 'Laleler dağınık.', { ad: 'Çinileri diz' }],
+      ['cevir', 'Yanlış durana dokun, laleler açsın.', 'Laleler açtı! Bir gece tutsun.', { gece: 1 }],
+      ['derz', 'İnce derz, aralara bastır.', 'Aralar doldu.'],
+      ['sil', 'Süngeri gezdir, mavisi parlasın.', 'Yüz yıl sonra yerinde!'] ]],
+    ['hkubbe', 'tavan', { ucret: 8500, yer: 'Kubbe altı · küften beyaza', iste: 'Beyaz sıva', soz: 'Son iş, en zoru. Kubbenin altı küf içinde. Yıldızdan ışık inerdi eskiden, buharın içinde sütun gibi dururdu. Tavanı bembeyaz yap, kazanı yakıyorum ben.', iyi: 'Işık indi usta! Kazan yandı, ilk kurna senin.', orta: 'Buhar güzel saklıyor kusuru.', kotu: 'Küfü boyamışsın bence.' }, { renk: '#f2efe6', gece: 'Sıva bir gece kurusun…' }, [
+      ['kaz', 'Küflü badanayı indir. Yıldıza ve kenar oymalarına dokunma.', 'Küf yerde, çatlak ortada.'],
+      ['bant', 'Sıcak soğuk derken çatlamış. File bandı geçir.', 'Çatlak bağlandı.'],
+      ['saten', 'Kireçli sıva bu, buhara dayanır. Uzun çek.', 'Tek parça.', { ad: 'Sıva çek', gece: 1 }],
+      ['zimpara', 'Damla tavanda pürüze tutunur, kafaya düşer. Düzle.', 'Damla tutunamaz artık.', { dur: ['Zımparala', 'Mala izleri', 'gidene kadar'] }],
+      ['boya', 'Bembeyaz badana. Işık bunun üstünde yürüyecek.', 'Yıldız parladı, ışık indi!'] ]] ] },
+
+  { g: 'fener', ad: 'Deniz Feneri', kim: 'Yusuf Kaptan', bitti: 'Bitti! Fenerin ışığı yine denizde.', don: 'Fenere dön', haber: 'Deniz Feneri', oda: [
+    ['fkapi', 'kapi', { ucret: 8000, yer: 'Fener kapısı · tuzdan maviye', iste: 'Deniz mavisi', soz: 'Kırk yıl bu fenerin bekçisiydim. Emekli edip ışığı söndürdüler. Dün belediyeden kâğıt geldi: fener yeniden yanacak! Önce kapı. Tuz yemiş bitirmiş; kazı, deniz mavisi yap.', iyi: 'Anahtarı cebimden hiç çıkarmamıştım. Açtı!', orta: 'Deniz nasılsa yine yer. Eline sağlık.', kotu: 'Lodos bunu bir gecede söker.' }, { renk: '#1c4795', gece: 'Astar bir gece kurusun…' }, [
+      ['sok', 'Tuz boyanın altına girmiş, kabuk kabuk gelir. Menteşelere dokunma.', 'Tahta sağlam çıktı!'],
+      ['macun', 'Fırtınada neler çarptı buna. Deliklere macun bas.', 'Delik kalmadı.', { ad: 'Delikleri macunla' }],
+      ['zimpara', 'Tuz kalmasın. Her yerini gezdir.', 'Tertemiz tahta.', { dur: ['Zımparala', 'Damar yönünde,', 'bütün kapıda'] }],
+      ['astar', 'Denizci astarı, iyi korur. Kapla.', 'Sabaha kurur.', { gece: 1 }],
+      ['boya', 'Deniz mavisi. Uzun uzun çek.', 'Denizle aynı renk!'],
+      ['parlat', 'Kırk yıl bu tokmağı çevirdim. Ovala.', 'Elim tanıdı.', { ad: 'Tokmağı parlat' }] ]],
+    ['fmutfak', 'fayans', { ucret: 8500, yer: 'Kaptan mutfağı · kırmadan derze', iste: 'Mavi beyaz çini', soz: 'Nöbette bütün gece çay demlerdim burada. Fayansların yağı çıkmıyor. Her birinde ayrı bir resim olan mavi beyazlardan buldum: gemi, balık, martı. Tezgâha vurma, gemi tahtası.', iyi: 'Balinayı gördün mü? Tam ocağın üstüne gelmiş!', orta: 'Çay demlerken bakarım, yeter.', kotu: 'Gemiler batıyor gibi duruyor usta.' }, { gece: 'Yapıştırıcı bir gece tutsun…', vurma: 'Gemi tahtasına' }, [
+      ['kir', 'Yağlı, paslı. Çekici yanaştır, insin hepsi.', 'Yağ kokusu da gitti.'],
+      ['yapis', 'Bol bol tara. Fırtınada ev sallanır.', 'Duvar hazır.'],
+      ['diz', 'Her karoda başka resim. Alttan yukarı diz.', 'Deniz duvara geldi.', { ad: 'Resimleri diz' }],
+      ['tokmak', 'Gemi yan yatmasın. Yamukları tokmakla düzelt.', 'Hepsi dengede.'],
+      ['derz', 'Aralara bastır, tuz girmesin.', 'Aralar dolu.'],
+      ['sil', 'Süngeri gezdir, mavisi çıksın.', 'Çayı koyuyorum!'] ]],
+    ['fiskele', 'parke', { ucret: 8500, yer: 'İskele tahtası · griden tike', iste: 'Yağlı tik', soz: 'Erzak kayığı buraya yanaşır. Tahtalar güneşten gri, tuzdan yarık yarık. Altı tiktir, gemi güvertesi. Zımparala, yağını ver; su üstünde boncuk olsun.', iyi: 'Su döktüm, boncuk boncuk kaçtı!', orta: 'Martılar beğenmiş, konmuşlar bile.', kotu: 'Kayığı başka yere bağlayayım ben.' }, { sivi: '#b5702a', gece: 'Yağ bir gece emilsin…' }, [
+      ['civi', 'Paslı çiviler kalkmış, halat takılıyor. Göm hepsini.', 'Halat rahat kayar.'],
+      ['macun', 'Yarıkları doldur, su içine girmesin.', 'Yarıklar kapandı.', { ad: 'Yarıkları doldur' }],
+      ['makine', 'Gri olan yalnız üstü. Tahta boyunca sür, altın rengi çıkar.', 'Tik çıktı! Yepyeni güverte.'],
+      ['supur', 'Talaş denize değil, kovaya. Süpür.', 'Güverte temiz.'],
+      ['vernik', 'Tik yağını bol sür, emdikçe ister.', 'İlk katı içti.', { ad: 'Tik yağı sür', kisa: 'Yünü yağa batır, tahta boyunca çek.' }],
+      ['cila', 'İkinci kat yüzeyde kalır, suyu o tutar.', 'Su tutmaz oldu!', { ad: 'İkinci kat yağ', kisa: 'İkinci katı sür, boş yer bırakma.' }] ]],
+    ['fyelken', 'kagit', { ucret: 9000, yer: 'Yelkenli oda · sökmeden sermeye', iste: 'Yelkenli kağıt', soz: 'Burası benim odamdı, şimdi torunum Deniz gelip kalacak yazları. Küf kokan sarı kağıdı sök. Yelkenlileri kendi seçti, yatağından sayacakmış.', iyi: 'Torun daha içeri girmeden saymaya başladı!', orta: 'Rüzgâr biraz yandan esmiş ama olur.', kotu: 'Yelkenliler karaya oturmuş.' }, {}, [
+      ['islat', 'Rutubetli duvar ama tutkal inatçı. Suyu püskürt.', 'Yumuşadı.'],
+      ['soy', 'Raspayı altına sok, küflüsüyle beraber gelsin.', 'Küf de gitti.'],
+      ['tutkal', 'Deniz kenarı burası, tutkal bol olacak.', 'Duvar yapış yapış.'],
+      ['ser', 'Filo tavandan inecek. Topu tepeden tut, aşağı çek.', 'Filo denizde!'],
+      ['duzle', 'Dalga istemeyiz. Kabarcıkları al.', 'Deniz sütliman!'] ]],
+    ['fkayik', 'kapi', { ucret: 10000, yer: 'Kayık gövdesi · kazımadan suya', iste: 'Bayrak kırmızısı', soz: 'Bu gece fener yanacak usta. Ben de denizden izlemek istiyorum, kendi kayığımdan. Yirmi yıldır karada yatıyor. Boyasını kazı, kırmızıya boya, son işimiz bu olsun.', iyi: 'Işık yandı usta! Küreği bıraktım, seyrediyorum.', orta: 'Yüzüyor ya, o bana yeter.', kotu: 'Su alıyor usta, su alıyor!' }, { renk: '#b3211d', gece: 'Astar bir gece kurusun…' }, [
+      ['sok', 'Yirmi yılın boyası. Raspayı bastır, ahşap çıkana kadar kazı.', 'Tahta taş gibi sağlam.'],
+      ['macun', 'Perçin yerlerinden su girer. Macunu bastır.', 'Su geçecek yer yok.', { ad: 'Kalafatla' }],
+      ['astar', 'Deniz astarı. Bindirmelerin altını da kapla.', 'Sabaha kurur.', { gece: 1, dur2: ['Bütün kayığı', 'kapla'] }],
+      ['boya', 'Uzaktan görünsün diye kırmızı. Uzun uzun çek.', 'Kıpkırmızı!'],
+      ['parlat', 'Halat halkasını ovala, denize öyle inelim.', 'Kayık suda, fener yandı!', { ad: 'Halkayı parlat' }] ]] ] } ];
+
+// Duvarın arkasındaki dert: karo, kağıt ya da kabuk kalkınca oyuklar, bazen de su sızdıran boru çıkar. Kurbağacıkla sıkılır, sıvayla doldurulur (isler.js: boru, siva).
+// Oyuk: [x, boyun üstten payı, yarı en, yarı boy, boru mu]. Yazılar ilk işteki (alci.js) adımlarla aynıdır, çevirileri de ordan gelir.
+const OYUK = {
+  a: [[248, .6, 35, 60, 1], [92, .3, 46, 33], [306, .2, 34, 25], [112, .77, 33, 24], [186, .47, 17, 19]],
+  b: [[112, .62, 34, 56, 1], [286, .4, 34, 56, 1], [196, .19, 40, 26], [326, .82, 34, 22], [44, .24, 24, 20]],
+  c: [[108, .25, 46, 32], [292, .41, 38, 48], [88, .72, 36, 27], [256, .8, 46, 25], [196, .55, 18, 17], [336, .14, 25, 18]],
+  d: [[286, .24, 48, 34], [96, .42, 37, 50], [298, .7, 40, 29], [132, .8, 38, 24], [66, .13, 26, 18], [206, .6, 17, 20]],
+  t: [[88, .2, 34, 28], [306, .26, 29, 37], [86, .74, 30, 36], [298, .8, 36, 26], [196, .15, 24, 17]] };
+const HASAR = { fayans: 'a', banyo: 'b', kagit: 'c', tavan: 't', olobi: 'a', otavan: 't', osuit: 'd', syemek: 'b', sharita: 'c', cfuaye: 'd', cgise: 'c', hsicak: 'a', hcini: 'd', hkubbe: 't', fmutfak: 'b', fyelken: 'c' };
+window.hasarKoy = (k, is) => { if (!HASAR[k]) return; const L = OYUK[HASAR[k]], boru = L.some(h => h[4]), n = 1 + is.adim.findIndex(a => ['kir', 'harc', 'soy', 'kaz'].includes(a.k) && !['harc'].includes((is.adim[is.adim.indexOf(a) + 1] || {}).k)); is.oyuk = L.map(h => ({ x: h[0], y: is.ust + h[1] * (is.alt - is.ust), rx: h[2], ry: h[3], boru: h[4] || 0 }));
+  const ek = [{ k: 'siva', ad: 'Kaba sıva', kisa: 'Tekneden alçı al, çukurlara bastırıp doldur.', alet: 'siva', not: 'Spatulaya tekneden sıva alçısı al, çukura bastırarak çek. Derin yer tek seferde dolmaz: kat kat doldur, duvarla sıfırla.', son: 'Çukurlar dolu, çatlaklar kapalı.' }];
+  if (boru) { ek.unshift({ k: 'boru', ad: 'Sızıntıyı kes', kisa: 'Anahtarı saat yönünde çevir, sızan boruyu sık.', alet: 'anahtar', not: 'Rutubetin kaynağı bu boru. Kaynağı kesmeden kapatırsan leke geri gelir. Kurbağacığı somuna tak, saat yönünde çevirip sık.', son: 'Damla kesildi. Artık kapatabilirsin.' }); is.adim[n - 1].son = 'Çürük ne varsa döküldü. Altından su sızdıran boru çıktı!'; }
+  is.adim.splice(n, 0, ...ek); };
+
+// Fotoğraflardan ölçülen yerler (tools/boya/kes4.py yazar): duvarın üst ve alt sınırı, kol, cam, göbek…
+const OLCU = window.ODA_OLCU || {};
+const is = {}, musteri = [], bina = []; let no = 0;
+for (const B of BINA) { const oda = {};
+  for (const [k, tur, m, ayar, adim] of B.oda) { const y = a => `y-${k}-${a}`, kr = tur === 'fayans', { cevir, ...ek } = ayar;
+    is[k] = { tur: cevir ? 'banyo' : tur, ust: 0, alt: 590, gece: '', olc: 300 + 10 * no, ...(kr ? { gor: [y('oda'), y('eski'), y('yeni')], duvar: y('oda'), eskiK: y('eski'), yeniK: y('yeni') } : { gor: tur === 'balik' ? [y('eski'), 'parke-ham', 'parke-vernik'] : [y('eski'), y('ham'), y('yeni')] }), ...ek, ...(OLCU[k] || {}),
+      adim: adim.map(([a, not, son, e]) => ({ k: a, ad: ADIM[a][0], kisa: ADIM[a][1], alet: ADIM[a][2], not, son, ...(DUR[a] ? { dur: DUR[a] } : {}), ...e })) };
+    hasarKoy(k, is[k]);
+    musteri.push({ ad: B.kim, oda: k, usta: 1, is: k, renk: '', ...m }); oda[k] = [m.yer.split(' · ')[0], (OLCU.bina && OLCU.bina[k]) || [100, 300, 800, 500]]; no++; }
+  bina.push({ ad: B.ad, g: B.g, dis: 1, bitti: B.bitti, don: B.don, oda }); }
+window.BINALAR = { is, musteri, bina };
+})();

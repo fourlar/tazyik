@@ -1,0 +1,1 @@
+(() => { const k = new URLSearchParams(location.search).get('l'); if (["ar","de","en","es","fr","hi","id","ja","ko","pt","ru","zh"].includes(k)) document.write('<script src="dil/' + k + '.js"></' + 'script>'); })(); // yalnız açılan dilin çevirisi yüklenir

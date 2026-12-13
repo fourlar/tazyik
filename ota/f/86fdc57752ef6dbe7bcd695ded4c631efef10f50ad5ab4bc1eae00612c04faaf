@@ -1,0 +1,45 @@
+// Tarık'ın hikâyesi: bölümün kahramanı. İlk girişte kendini anlatır; ilk üç işi beğenilmez (tecrübe dolar), sonra her dönemeçte birkaç cümleyle nereden nereye geldiğini söyler.
+// Kazancın bir kısmı geçime gider (gecim). Görülen son dönemeç 'tazyik:hikaye' anahtarında durur; yalnız Türkçede (usta işleri gibi).
+(() => {
+'use strict';
+const AN = 'tazyik:hikaye', ORAN = .2, $ = id => document.getElementById(id);
+const GIRIS = [
+  ['1', 'Selam, ben Tarık.', 'Yirmi altı yaşındayım. Üniversiteyi bitirdim, iki yıl iş aradım. Kendi mesleğimi bir gün bile yapamadım.', 'Ee, sonra?'],
+  ['1', 'Dedem ustaydı.', 'Ondan bana bir takım çantası kaldı. Geçen ay elime aldım, inşaatlarda çalışmaya başladım. Usta olacağım. Daha işin başındayım ama çabuk öğrenirim.', 'Nereden başlıyoruz?'],
+  ['uzgun', 'Şu harap apartmandan.', 'Kimse almak istememiş, bana kaldı. İlk işlerimi beğenmeyecekler, biliyorum. Bir de kira var, kazandığımın bir kısmı geçime gidecek. Kalanıyla alet alırım. Yanımda mısın?', 'Yanındayım, başlayalım'] ];
+const ESKI = [GIRIS[0], ['2', 'Buraya beraber geldik.', 'Dedemden kalan takım çantasıyla başladım, gerisini sen biliyorsun. Adım duyuldu: bir otel, bir okul, bir sinema, bir hamam, bir de deniz feneri bizi bekliyor. Devam mı?', 'Devam!']]; // hikâye gelmeden önce üç iş bitirmiş oyuncu
+// n: kaç oda bitince
+const DONEM = [
+  [1, 'uzgun', 'Beğenmediler.', 'Eve yürüyerek döndüm, yol boyunca aynı köşeyi düşündüm. Aleti çok dik tutmuşum. Yarın düzeltirim.'],
+  [2, 'uzgun', 'Parmaklarım sızlıyor.', 'Müşteri yine yüzünü buruşturdu. Ama bu sefer bir köşe vardı, dönüp dönüp baktım. Orası güzel olmuştu. Orayı ben yaptım.'],
+  [3, '2', 'Artık kalfayım!', 'Üç iş, üç ders. İlk kez biri “elin yatkın” dedi. Apartmanda daha sekiz oda var ama artık gözüm korkmuyor.'],
+  [8, '2', 'Biri “usta” diye seslendi.', 'Arkama baktım, kimse yok. Bana diyormuş. Annemi aradım, anlattım. Sustu, sonra “deden duysaydı” dedi.'],
+  [11, 'mutlu', 'Apartman bitti!', 'Kimsenin almadığı bina sokağın en güzeli oldu. Karşı sokakta eski bir köşk varmış, sahibi beni sormuş. Duydun mu? Beni!'],
+  [14, 'mutlu', 'Koca bir otel!', 'Levent Bey adımı mahalleden duymuş. Eskiden iş için ben arardım, açmazlardı. Şimdi telefonum çalıyor. Bu gece uyuyamam.'],
+  [17, '2', 'Artık sesinden anlıyorum.', 'Duvara vuruyorum, altı boş mu dolu mu söylüyor. İlk işimde malayı ters tutan adam ben miydim?'],
+  [19, '2', 'Yıllar sonra yine okul.', 'Diplomam duvarda asılı duruyor. Bugün bir okula girdim, bu sefer iş aramaya değil. Çocuklar eylülde burada ders yapacak.'],
+  [24, 'mutlu', 'Bir sinemayı uyandıracağız.', 'Hulusi Amca otuz yıldır bekliyormuş. “Acelesi yok evladım” dedi ama gözü hep makinedeydi. Onun için hızlı olacağım.'],
+  [29, '2', 'Dört kuşaklık hamam.', 'Hacer Hanım kapıda karşıladı, “ustaların ustası gelmiş” dedi. Kulaklarım kızardı. Hâlâ alışamadım.'],
+  [34, '3', 'Tabelayı astım.', 'Tarık Usta Tadilat. Harfleri kendim boyadım. Yusuf Kaptan’ın feneri yeniden yanacakmış, ilk aradığı kişi ben olmuşum.'],
+  [37, '3', 'Kapıya bir genç geldi.', 'Üniversiteyi bitirmiş, iki yıldır iş arıyormuş. Hiçbir şey sormadım. Dedemin çantasını açtım, “tut şunu” dedim.'],
+  [999, 'mutlu', 'Hepsi bitti. Biz yaptık.', 'Yedi bina. Çatlak bir duvarla başlamıştım, denizin ortasında bir fenerle bitirdim. Kendi işimi yapamadım derdim hep. Meğer kendi işim buymuş.'] ];
+const RED = [ // ilk üç iş: müşteri beğenmez; suç oyuncunun değil, Tarık'ın acemiliği
+  [1, 'Bu ne acemilik böyle? Şuranın hâline bak. Bir daha çağırır mıyım, bilmiyorum.', 'İlk işti, elim titredi. Nerede hata yaptığımı gördüm.'],
+  [1, 'Eh, öncekine şükür diyeceğim ama komşu görse ayıplar. Daha çok ekmek yemen lazım.', 'Bu sefer daha az kusur buldu. Sayıyorum.'],
+  [2, 'Usta işi değil, onu söyleyeyim. Ama elin yatkın evladım, sakın bırakma.', '“Elin yatkın” dedi. Duydun, değil mi?'] ];
+const GIDER = ['ev kirası', 'yol parası', 'mutfak masrafı', 'elektrik ve su', 'anneme gönderdim', 'telefon faturası'];
+const SOZ = [[0, 'İlk işim. Elim ayağım titriyor.'], [1, 'Bu sefer aleti düz tutacağım.'], [2, 'Bir iş daha, öğreniyorum.'], [3, 'Kalfayım artık, işi hızlandıralım.'], [8, 'Bana usta diyorlar. Kulağa güzel geliyor.'], [14, 'Telefon susmuyor, sıradaki hangisi?'], [19, 'Duvara bakınca derdini anlıyorum.'], [34, 'Tarık Usta Tadilat, buyurun!']];
+const yuz = n => n < 3 ? '1' : n < 34 ? '2' : '3', gorulen = () => { try { const v = localStorage.getItem(AN); return v === null ? -1 : +v || 0; } catch (_) { return 999; } }, yaz = n => { try { localStorage.setItem(AN, n); } catch (_) { } };
+let sira = [], sonra = null;
+function goster() { const [p, b, m, d] = sira[0]; $('hYuz').src = `g/y-tarik-${p}.webp`; $('hAd').textContent = L(b); $('hSoz').textContent = L(m); $('hDevam').textContent = L(d || 'Devam'); $('hGec').style.display = sira.length > 1 ? '' : 'none'; $('hikaye').style.display = 'flex'; const k = $('hKart'); k.classList.remove('gir'); void k.offsetWidth; k.classList.add('gir'); }
+function ilerle(hepsi) { if (hepsi) sira = []; else sira.shift(); if (sira.length) { goster(); return; } $('hikaye').style.display = 'none'; const f = sonra; sonra = null; if (f) f(); }
+window.HIKAYE = {
+  kur(sesAc) { $('hDevam').onclick = () => { sesAc(); ilerle(); }; $('hGec').onclick = () => { sesAc(); ilerle(true); }; },
+  acik: () => $('hikaye').style.display === 'flex',
+  // Bina ekranı açılınca: ilk girişte tanışma, sonra yeni dönemeç. n: biten iş, tamam: bütün odalar bitti mi. Eski oyuncu yalnız tanışmayı görür.
+  bak(n, tamam, bit) { let g = gorulen(); if (g > n && g !== 999) yaz(g = n); if (g < 0) { yaz(n); sira = (n < 3 ? GIRIS : ESKI).slice(); sonra = bit; goster(); return true; }
+    const d = DONEM.filter(q => q[0] === 999 ? tamam && g < 999 : q[0] > g && q[0] <= n).pop(); if (!d) return false; yaz(d[0] === 999 ? 999 : n); sira = [[d[1], d[2], d[3]]]; sonra = bit; goster(); return true; },
+  yuz: n => `g/y-tarik-${yuz(n)}.webp`, soz: n => SOZ.filter(q => q[0] <= n).pop()[1],
+  red: n => RED[n] || null, // [gösterilen baklava, müşterinin sözü, Tarık'ın sözü]
+  gecim: (n, net) => [Math.round(net * ORAN / 50) * 50, GIDER[n % GIDER.length]] };
+})();
