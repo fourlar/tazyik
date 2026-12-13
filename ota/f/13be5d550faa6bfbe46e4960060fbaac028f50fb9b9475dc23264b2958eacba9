@@ -1,0 +1,39 @@
+// Ustanın cüzdanı, aletleri ve rütbesi. Yalnız usta işlerinin açık olduğu dilde (Türkçe) kullanılır.
+// Kayıt bu telefonda 'tazyik:usta' anahtarında durur; oyunun içindeyken ana sayfaya da iletilir (src/boya.js → save.usta), silinirse oradan geri yüklenir.
+(() => {
+'use strict';
+const AN = 'tazyik:usta';
+// Sıra aynı zamanda önerilen alım sırasıdır. Fiyatlar tools/boya/ekonomi.cjs ile denendi: ilk alet 1. işten, matkap 5., tabanca 20., kamyonet 29., çırak 40. işten sonra.
+const ALETLER = [
+  { k: 'ped', ad: 'Kenar pedi', fiyat: 1200, im: 'u-ped.png', ne: 'Kenarları bantsız dönersin.' },
+  { k: 'rulo', ad: 'Geniş rulo', fiyat: 2500, im: 'u-rulo.png', ne: 'Bir geçişte daha geniş boyar; astarda da.' },
+  { k: 'mala', ad: 'Geniş saten malası', fiyat: 3500, im: 'u-mala.png', ne: 'Saten alçıyı daha az hamlede, daha az izle çeker.' },
+  { k: 'matkap', ad: 'Kırıcı matkap', fiyat: 6000, im: 'u-matkap.png', ne: 'Eski fayansı tek vuruşta indirir.' },
+  { k: 'lazer', ad: 'Lazer terazi', fiyat: 9000, im: 'u-lazer.png', ne: 'Fayansların çoğu baştan düz oturur, tokmağa az iş kalır.' },
+  { k: 'uzun', ad: 'Uzun kollu zımpara', fiyat: 14000, im: 'u-uzun.png', ne: 'Geniş başlık, duvarı ve kapıyı birkaç hamlede alır.' },
+  { k: 'boyatab', ad: 'Boya tabancası', fiyat: 25000, im: 'u-boyatab.png', ne: 'Duvarı püskürterek boyar. Depo uzun gider, sıvası akmaz.' },
+  { k: 'kamyonet', ad: 'Kamyonet', fiyat: 40000, im: 'u-kamyonet.png', ne: 'Uzak mahallelere gidersin: her iş %25 fazla öder.' },
+  { k: 'cirak', ad: 'Çırak', fiyat: 60000, im: 'u-cirak.png', ne: 'Usta işlerinde bir adımı senin yerine bitirir.' } ];
+const RUTBE = [
+  { n: 0, ad: 'Çırak', c: 1, soz: 'Elinde dededen kalma takım var, gerisi sende. Herkes böyle başladı.' },
+  { n: 3, ad: 'Kalfa', c: 1.3, soz: 'Mahallede adın geçmeye başladı. Artık kapını çalıyorlar.' },
+  { n: 8, ad: 'Usta', c: 1.7, soz: 'İşini gören bir daha başkasını çağırmıyor.' },
+  { n: 15, ad: 'Başusta', c: 2.2, soz: 'Öbür ustalar sana akıl danışıyor.' },
+  { n: 25, ad: 'Müteahhit', c: 3, soz: 'Sıfır lirayla başladın. Şimdi tabelada senin adın yazıyor.' } ];
+const tam = (v, u) => Number.isFinite(v) ? Math.max(0, Math.min(u, Math.floor(v))) : 0;
+const temiz = r => { const o = { para: 0, n: 0, alet: {}, b: {} }; if (!r || typeof r !== 'object') return o; o.para = tam(r.para, 1e8); o.n = tam(r.n, 1e5); for (const a of ALETLER) if (r.alet && r.alet[a.k]) o.alet[a.k] = 1; for (const k of Object.keys(r.b || {})) if (/^[a-z]{1,12}$/.test(k)) { const v = tam(r.b[k], 9999); if (v) o.b[k] = v; } return o; };
+let v = temiz(null), acik = false, haber = () => {};
+const yaz = () => { try { localStorage.setItem(AN, JSON.stringify(v)); } catch (_) { } haber(JSON.stringify(v)); };
+const rutbeNo = () => { let r = 0; RUTBE.forEach((q, i) => { if (v.n >= q.n) r = i; }); return r; };
+window.DUKKAN = { ALETLER, RUTBE,
+  ac(h) { acik = true; haber = h; try { v = temiz(JSON.parse(localStorage.getItem(AN) || 'null')); } catch (_) { v = temiz(null); } },
+  acik: () => acik, veri: () => v, para: () => v.para, isN: () => v.n, yapti: k => v.b[k] || 0, cesit: () => Object.keys(v.b).length,
+  var: k => acik && !!v.alet[k], rutbe: () => RUTBE[rutbeNo()], sonraki: () => RUTBE[rutbeNo() + 1] || null,
+  // İşin ücreti: rütbe ve kamyonetle artar; daha önce yapılmış iş %70 öder.
+  ucret: (taban, k) => acik ? Math.round(taban * RUTBE[rutbeNo()].c * (v.alet.kamyonet ? 1.25 : 1) * (v.b[k] ? .7 : 1) / 50) * 50 : taban,
+  // Teslim: kazanç cüzdana girer. Rütbe atladıysa yeni rütbe döner.
+  teslim(k, net) { if (!acik) return null; const r = rutbeNo(); v.para += tam(net, 1e7); v.n++; v.b[k] = (v.b[k] || 0) + 1; yaz(); return rutbeNo() > r ? RUTBE[rutbeNo()] : null; },
+  al(k) { const a = ALETLER.find(q => q.k === k); if (!acik || !a || v.alet[k] || v.para < a.fiyat) return false; v.para -= a.fiyat; v.alet[k] = 1; yaz(); return true; },
+  // Şu an alınabilecek en iyi alet; yoksa sıradaki hedef
+  oner: () => ALETLER.filter(a => !v.alet[a.k] && a.fiyat <= v.para).pop() || null, hedef: () => ALETLER.find(a => !v.alet[a.k]) || null };
+})();
