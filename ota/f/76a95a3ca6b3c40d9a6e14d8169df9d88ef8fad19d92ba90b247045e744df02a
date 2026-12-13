@@ -1,0 +1,31 @@
+// Ustanın ana ekranı: kesiti görünen harap apartman. Her oda bir iştir; teslim edilen oda yenilenmiş hâliyle görünür.
+// İki görsel aynı karedir (g/apt-eski.jpg, g/apt-yeni.jpg; kaynak 900×1600'ün 55–1560 arası). Yenilenen oda, yeni görselden o odanın kutusuyla kesilir.
+(() => {
+'use strict';
+const W = 900, U0 = 55, H = 1505, Y = [195, 415, 634, 853, 1069, 1285, 1508], SOL = [100, 450], SAG = [450, 803];
+// iş anahtarı → kat (0 çatı, 5 giriş), yan, odanın adı
+const ODA = { cocuk: [0, 0, 'Çocuk odası'], calisma: [1, SOL, 'Çalışma odası'], balkon: [1, SAG, 'Balkonlu oda'], kagit: [2, SOL, 'Duvar kağıdı'], yatak: [2, SAG, 'Küçük salon'], parke: [3, SOL, 'Eski parke'], salon: [3, SAG, 'Büyük salon'], harap: [4, SOL, 'Harap duvar'], fayans: [4, SAG, 'Mutfak fayansı'], kapi: [5, SOL, 'Giriş kapısı'], koy: [5, SAG, 'Taş oda'] };
+const CATI = [[100, 413], [100, 283], [150, 290], [290, 235], [300, 205], [605, 205], [612, 235], [755, 295], [803, 283], [803, 413]]; // çatı katının duvarı kirişlerin altında kalır
+let A = null, acik = false, el = null, yuklu = 0, zmn = 0;
+const $ = id => document.getElementById(id), yz = (v, t) => (v / t * 100).toFixed(3) + '%', hepsi = Object.keys(ODA);
+const kutu = k => { const [kat, yan] = ODA[k], [x0, x1] = yan || [100, 803]; return [x0, Y[kat], x1, Y[kat + 1]]; };
+const kesim = k => k === 'cocuk' ? `polygon(${CATI.map(([x, y]) => yz(x, W) + ' ' + yz(y - U0, H)).join()})` : (([x0, y0, x1, y1]) => `inset(${yz(y0 - U0, H)} ${yz(W - x1, W)} ${yz(U0 + H - y1, H)} ${yz(x0, W)})`)(kutu(k));
+function yap() {
+  el = $('ev'); el.innerHTML = '<div id="evArka"></div><div id="evUst"><button class="serD" id="bDuk3"></button><div id="evB"><b>Umut Apartmanı</b><span id="evN"></span></div></div><div id="evOrta"><div id="evBina"><img id="evEski" alt="" src="g/apt-eski.jpg"></div></div><div id="evAlt"><button class="buyuk" id="evDevam"></button><button class="buyuk iki" id="evYika">Yıkama işleri</button></div>';
+  const b = $('evBina'); for (const k of hepsi) { const y = document.createElement('div'); y.className = 'evY'; y.id = 'evY-' + k; y.style.clipPath = y.style.webkitClipPath = kesim(k); b.appendChild(y); }
+  for (const k of hepsi) { const o = document.createElement('button'), [x0, yk, x1, y1] = kutu(k), y0 = k === 'cocuk' ? 285 : yk; o.className = 'evO'; o.id = 'evO-' + k; o.style.cssText = `left:${yz(x0 + 4, W)};top:${yz(y0 + 10 - U0, H)};width:${yz(x1 - x0 - 8, W)};height:${yz(y1 - y0 - 16, H)}`; o.onclick = () => { A.sesAc(); git(k); }; b.appendChild(o); }
+  $('bDuk3').onclick = A.dukkan; $('evDevam').onclick = () => { A.sesAc(); git($('evDevam').dataset.k); }; $('evYika').onclick = A.cik; if (!A.cerceve) $('evYika').style.display = 'none';
+  addEventListener('resize', boy);
+  let n = 0; const bitti = () => { if (++n === 2) { yuklu = 1; if (acik) A.hazir(); } }; $('evEski').onload = $('evEski').onerror = bitti; const i = new Image(); i.onload = i.onerror = bitti; i.src = 'g/apt-yeni.jpg'; }
+const boy = () => { if (!acik) return; const o = $('evOrta'), g = Math.min(o.clientWidth, o.clientHeight * W / H), b = $('evBina').style; b.width = g + 'px'; b.height = g * H / W + 'px'; }; // oran burada: eski iPhone'larda kapsayıcı birimi yok
+function git(k) { const d = A.is(k); if (!d.acik) { const o = $('evO-' + k); o.classList.remove('salla'); void o.offsetWidth; o.classList.add('salla'); return; } kapat(); A.git(k); }
+function kapat() { acik = false; clearTimeout(zmn); el.style.display = 'none'; }
+// yeni: az önce ilk kez biten iş; önce eski hâli görünür, sonra oda yenilenir
+function ciz(yeni) {
+  const S = A.siradaki(); let n = 0; for (const k of hepsi) { const d = A.is(k), y = $('evY-' + k), o = $('evO-' + k), g = d.yapti && k !== yeni; if (d.yapti) n++; y.style.transition = 'none'; y.classList.toggle('var', !!g);
+    o.className = 'evO' + (d.yapti ? ' bitti' : d.acik ? ' acik' : ' kilit') + (k === S && k !== yeni ? ' sira' : ''); o.innerHTML = `<span><b>${ODA[k][2]}</b>${d.adim ? `${d.adim + 1}/${d.top}. adımda kaldı` : !d.acik ? `${d.kala} iş sonra` : d.ucret}</span>`; }
+  $('evN').textContent = n === hepsi.length ? 'Bitti! Sokağın en güzeli.' : n ? `${n}/${hepsi.length} oda yenilendi` : 'Bir odaya dokun, işe başla'; const d = A.is(S); $('evDevam').dataset.k = S; $('evDevam').textContent = `${d.adim ? 'Devam et' : 'Sıradaki iş'}: ${ODA[S][2]}`; A.serit('bDuk3'); return n; }
+window.EV = { kur(a) { A = a; }, acik: () => acik, odalar: ODA, serit: () => { if (el && acik) A.serit('bDuk3'); },
+  ac(yeni) { if (!el) yap(); A.kartKapat(); acik = true; el.style.display = 'flex'; boy(); const n = ciz(yeni); if (yuklu) A.hazir(); A.gorus(n); clearTimeout(zmn);
+    if (yeni && ODA[yeni]) { const y = $('evY-' + yeni), o = $('evO-' + yeni); o.classList.add('yeni'); zmn = setTimeout(() => { y.style.transition = ''; y.classList.add('var'); [523, 659, 784, 1047].forEach((f, i) => A.nota(f, i * .13, .34)); zmn = setTimeout(() => o.classList.remove('yeni'), 2200); }, 700); } } };
+})();
