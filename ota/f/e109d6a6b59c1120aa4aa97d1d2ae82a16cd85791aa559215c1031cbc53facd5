@@ -1,0 +1,9 @@
+// İlk kare: oyun doğrudan duvarın başında açılacaksa, asıl paket yüklenmeden önce duvarın hazır görüntüsü gösterilir (boş ekran kalmasın).
+// Koşul src/game.js'teki doğrudan girişle aynıdır; yanlış tahmin ederse oyun görüntüyü kaldırır. Görüntü: tools/boya/ilk-kare.cjs
+(function () {
+  try {
+    if (localStorage.getItem('tazyik:girisCik') === '1' || (localStorage.getItem('tazyik:alciAdim') || '0') !== '0') return; // yarım kalan işte duvar farklı görünür
+    if (String((navigator.languages || [navigator.language])[0] || '').slice(0, 2).toLowerCase() !== 'tr') return;
+    var i = new Image(); i.id = 'ilkKare'; i.alt = ''; i.src = './boya/g/ilk.jpg'; document.documentElement.appendChild(i);
+  } catch (_) { }
+})();
