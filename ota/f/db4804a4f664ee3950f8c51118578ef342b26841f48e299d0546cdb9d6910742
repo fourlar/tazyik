@@ -1,0 +1,41 @@
+// Ustanın ana ekranı: kesiti görünen harap binalar. Her oda bir iştir; teslim edilen oda yenilenmiş hâliyle görünür.
+// Her binanın iki görseli aynı karedir (g/<ad>-eski.jpg, g/<ad>-yeni.jpg, 900×1505 ölçüsünde). Yenilenen oda, yeni görselden o odanın kutusuyla kesilir.
+(() => {
+'use strict';
+const W = 900, H = 1505, Y = [140, 360, 579, 798, 1014, 1230, 1453], SOL = [100, 450], SAG = [450, 803];
+const CATI = [[100, 358], [100, 228], [150, 235], [290, 180], [300, 150], [605, 150], [612, 180], [755, 240], [803, 228], [803, 358]]; // çatı katının duvarı kirişlerin altında kalır
+const kt = (kat, yan) => [yan[0], Y[kat], yan[1], Y[kat + 1]];
+// oda: iş anahtarı → [odanın adı, [sol, üst, sağ, alt], varsa kesim çokgeni]
+const BINA = [
+  { ad: 'Umut Apartmanı', g: 'apt', bitti: 'Bitti! Sokağın en güzeli.', oda: { cocuk: ['Çocuk odası', [100, 230, 803, 360], CATI], calisma: ['Çalışma odası', kt(1, SOL)], balkon: ['Balkonlu oda', kt(1, SAG)], kagit: ['Duvar kağıdı', kt(2, SOL)], yatak: ['Küçük salon', kt(2, SAG)], parke: ['Eski parke', kt(3, SOL)], salon: ['Büyük salon', kt(3, SAG)], harap: ['Harap duvar', kt(4, SOL)], fayans: ['Mutfak fayansı', kt(4, SAG)], kapi: ['Giriş kapısı', kt(5, SOL)], koy: ['Taş oda', kt(5, SAG)] } },
+  { ad: 'Çınar Köşkü', g: 'kosk', dis: 1, bitti: 'Bitti! Köşk yüz yıl gençleşti.', oda: { tavan: ['Çatlak tavan', [157, 226, 743, 612]], balik: ['Muşamba zemin', [157, 634, 743, 1009]], banyo: ['Pembe banyo', [157, 1030, 743, 1396]] } } ]; // dis: bütün odalar bitince binanın dışı da yenilenir
+let A = null, acik = false, el = null, zmn = 0, no = 0;
+const $ = id => document.getElementById(id), yz = (v, t) => (v / t * 100).toFixed(3) + '%', hepsi = BINA.flatMap(b => Object.keys(b.oda)), binaNo = k => BINA.findIndex(b => b.oda[k]), odaAd = k => BINA[binaNo(k)].oda[k][0];
+const kesim = ([, [x0, y0, x1, y1], c]) => c ? `polygon(${c.map(([x, y]) => yz(x, W) + ' ' + yz(y, H)).join()})` : `inset(${yz(y0, H)} ${yz(W - x1, W)} ${yz(H - y1, H)} ${yz(x0, W)})`;
+function yap() {
+  el = $('ev'); el.innerHTML = '<div id="evArka"></div><div id="evUst"><button class="serD" id="bDuk3"></button><div id="evB"></div><div id="evN"></div></div><div id="evOrta"></div><div id="evAlt"><button class="buyuk" id="evDevam"></button><button class="buyuk iki" id="evYika">Yıkama işleri</button></div>';
+  BINA.forEach((B, n) => { const s = document.createElement('button'); s.id = 'evS-' + B.g; s.className = 'evS'; s.onclick = () => { A.sesAc(); goster(n); }; $('evB').appendChild(s);
+    const b = document.createElement('div'); b.className = 'evBina'; b.id = 'evBina-' + B.g; $('evOrta').appendChild(b);
+    for (const k of [...(B.dis ? ['dis' + B.g] : []), ...Object.keys(B.oda)]) { const y = document.createElement('div'); y.className = 'evY'; y.id = 'evY-' + k; if (B.oda[k]) y.style.clipPath = y.style.webkitClipPath = kesim(B.oda[k]); b.appendChild(y); }
+    for (const k of Object.keys(B.oda)) { const o = document.createElement('button'), [x0, y0, x1, y1] = B.oda[k][1]; o.className = 'evO'; o.id = 'evO-' + k; o.style.cssText = `left:${yz(x0 + 4, W)};top:${yz(y0 + 10 - (k === 'cocuk' ? 10 : 0), H)};width:${yz(x1 - x0 - 8, W)};height:${yz(y1 - y0 - 16, H)}`; o.onclick = () => { A.sesAc(); git(k); }; b.appendChild(o); } });
+  $('bDuk3').onclick = A.dukkan; $('evDevam').onclick = () => { A.sesAc(); git($('evDevam').dataset.k); }; $('evYika').onclick = A.cik; if (!A.cerceve) $('evYika').style.display = 'none';
+  addEventListener('resize', boy); }
+// binanın görselleri ilk gösterildiğinde yüklenir
+function yukle(n, oldu) { const B = BINA[n]; if (B.hazir) { oldu(); return; } (B.bek = B.bek || []).push(oldu); if (B.bek.length > 1) return; let t = 0; const b = $('evBina-' + B.g), son = () => { if (++t < 2) return; B.hazir = 1; for (const y of b.querySelectorAll('.evY')) y.style.backgroundImage = `url(g/${B.g}-yeni.jpg)`; for (const f of B.bek) f(); };
+  const e = document.createElement('img'); e.className = 'evEski'; e.alt = ''; e.onload = e.onerror = son; e.src = `g/${B.g}-eski.jpg`; b.insertBefore(e, b.firstChild); const i = new Image(); i.onload = i.onerror = son; i.src = `g/${B.g}-yeni.jpg`; }
+const boy = () => { if (!acik) return; const o = $('evOrta'), g = Math.min(o.clientWidth, o.clientHeight * W / H); for (const b of el.querySelectorAll('.evBina')) { b.style.width = g + 'px'; b.style.height = g * H / W + 'px'; } }; // oran burada: eski iPhone'larda kapsayıcı birimi yok
+const say = n => Object.keys(BINA[n].oda).filter(k => A.is(k).yapti).length;
+function goster(n) { no = n; if (n && !A.kilit(n)) try { localStorage.setItem('tazyik:kosk', 1); } catch (_) { } BINA.forEach((B, i) => { const s = $('evS-' + B.g), kl = A.kilit(i), T = Object.keys(B.oda).length, v = say(i); $('evBina-' + B.g).style.display = i === n ? '' : 'none'; let yeni = false; try { yeni = i && !kl && !localStorage.getItem('tazyik:kosk'); } catch (_) { } s.className = 'evS' + (i === n ? ' sec' : '') + (yeni ? ' yeni' : ''); s.innerHTML = `<b>${B.ad}</b><span>${kl ? 'Kalfa olunca' : yeni ? 'Yeni bina!' : v + '/' + T}</span>`; });
+  const B = BINA[n], T = Object.keys(B.oda).length, v = say(n), kl = A.kilit(n); $('evN').textContent = kl ? `Kalfa olunca açılır: ${kl} iş daha` : v === T ? B.bitti : v ? `${v}/${T} oda yenilendi` : 'Bir odaya dokun, işe başla'; yukle(n, () => { if (acik) A.hazir(); }); boy(); }
+function git(k) { const d = A.is(k); if (!d.acik) { const o = $('evO-' + k); o.classList.remove('salla'); void o.offsetWidth; o.classList.add('salla'); return; } kapat(); A.git(k); }
+function kapat() { acik = false; clearTimeout(zmn); el.style.display = 'none'; }
+// yeni: az önce ilk kez biten iş; önce eski hâli görünür, sonra oda yenilenir
+function ciz(yeni) {
+  const S = A.siradaki(); let n = 0; for (const k of hepsi) { const d = A.is(k), y = $('evY-' + k), o = $('evO-' + k), g = d.yapti && k !== yeni; if (d.yapti) n++; y.style.transition = 'none'; y.classList.toggle('var', !!g);
+    o.className = 'evO' + (d.yapti ? ' bitti' : d.acik ? ' acik' : ' kilit') + (k === S && k !== yeni ? ' sira' : ''); o.innerHTML = `<span><b>${odaAd(k)}</b>${d.adim ? `${d.adim + 1}/${d.top}. adımda kaldı` : !d.acik ? `${d.kala} iş sonra` : d.ucret}</span>`; }
+  BINA.forEach((B, i) => { if (B.dis) { const y = $('evY-dis' + B.g); y.style.transition = 'none'; y.classList.toggle('var', say(i) === Object.keys(B.oda).length && !B.oda[yeni]); } });
+  const d = A.is(S); $('evDevam').dataset.k = S; $('evDevam').textContent = `${d.adim ? 'Devam et' : 'Sıradaki iş'}: ${odaAd(S)}`; A.serit('bDuk3'); return n; }
+window.EV = { kur(a) { A = a; }, acik: () => acik, odalar: Object.fromEntries(hepsi.map(k => [k, 1])), serit: () => { if (el && acik) A.serit('bDuk3'); },
+  ac(yeni) { if (!el) yap(); A.kartKapat(); acik = true; el.style.display = 'flex'; const n = ciz(yeni), B = yeni && binaNo(yeni) >= 0 ? binaNo(yeni) : no; goster(B); A.gorus(n); clearTimeout(zmn);
+    if (yeni && binaNo(yeni) >= 0) { const tum = BINA[B].dis && say(B) === Object.keys(BINA[B].oda).length, ys = [$('evY-' + yeni), ...(tum ? [$('evY-dis' + BINA[B].g)] : [])], o = $('evO-' + yeni); o.classList.add('yeni'); zmn = setTimeout(() => yukle(B, () => { for (const y of ys) { y.style.transition = ''; y.classList.add('var'); } [523, 659, 784, 1047].forEach((f, i) => A.nota(f, i * .13, .34)); zmn = setTimeout(() => o.classList.remove('yeni'), 2200); }), 700); } } };
+})();
