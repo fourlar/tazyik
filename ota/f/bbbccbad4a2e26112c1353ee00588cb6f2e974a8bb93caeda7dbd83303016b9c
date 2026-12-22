@@ -1,0 +1,179 @@
+// Prosedürel Web Audio ASMR + iOS Taptic Engine köprüsü (sıfır harici ses dosyası)
+(() => {
+'use strict';
+const cerceve = parent !== window;
+const sik = (v, a, b) => Math.max(a, Math.min(b, v));
+
+let ctx = null, gurBuf = null;
+let bodyF = null, bodyG = null;
+let dryF = null, dryG = null;
+let peelF = null, peelG = null;
+let wob = .5, faz = 0, sonTit = 0, ruloYol = 0, bantYol = 0, kaziYol = 0, citT = 0, citN = 0;
+
+function titre(tur = 'light', minMs = 45) {
+  if (!cerceve) return;
+  const simdi = performance.now();
+  if (simdi - sonTit < minMs) return;
+  sonTit = simdi;
+  try { parent.postMessage({ boya: 'titre', y: tur }, '*'); } catch (_) { }
+}
+
+function ac() {
+  if (!ctx) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+      const len = ctx.sampleRate * 2;
+      gurBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = gurBuf.getChannelData(0);
+      let prev = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        prev = prev * .32 + w * .68;
+        d[i] = prev;
+      }
+      const kur = (tip, frek, q) => {
+        const k = ctx.createBufferSource();
+        k.buffer = gurBuf;
+        k.loop = true;
+        const f = ctx.createBiquadFilter();
+        f.type = tip;
+        f.frequency.value = frek;
+        f.Q.value = q;
+        const z = ctx.createGain();
+        z.gain.value = 0;
+        k.connect(f).connect(z).connect(ctx.destination);
+        k.start(0, Math.random());
+        return [f, z];
+      };
+      [bodyF, bodyG] = kur('bandpass', 820, .85);
+      [dryF, dryG] = kur('highpass', 3300, .7);
+      [peelF, peelG] = kur('bandpass', 2350, 1.9);
+    } catch (_) {
+      ctx = null;
+    }
+  }
+  if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
+
+function ruloSes(kazanc, frek = 820, kuruluk = 0, dt = .016, tit = false) {
+  if (!ctx || !bodyG) return;
+  wob = sik(wob + (Math.random() - .5) * dt * 8, 0, 1);
+  faz += dt * (6 + kazanc * 135);
+  const dalga = .83 + .17 * Math.sin(faz) * Math.sin(faz * .41 + 1.1);
+  const hedef = kazanc * dalga;
+  const k = Math.min(1, dt * 16);
+  const kr = sik(kuruluk, 0, 1);
+  bodyG.gain.value += (hedef * (1 - .42 * kr) - bodyG.gain.value) * k;
+  dryG.gain.value += (hedef * (.08 + .52 * kr) - dryG.gain.value) * k;
+  bodyF.frequency.value = frek * (.86 + .28 * wob) * (1 + kazanc * 1.2);
+  bodyF.Q.value = .68 + .85 * (1 - kr);
+  if (tit && kazanc > .014) {
+    ruloYol += dt * (3.8 + kazanc * 85);
+    if (ruloYol >= 1) { ruloYol = 0; titre('select', 58); }
+  } else if (!kazanc) {
+    ruloYol = 0;
+  }
+}
+
+function bantSes(hizNorm, yapistir = false, dt = .016) {
+  if (!ctx || !peelG) return;
+  const k = Math.min(1, dt * 18);
+  const s = sik(hizNorm, 0, 1);
+  const citirti = .74 + .26 * Math.sin(performance.now() * .09) * Math.random();
+  const hedef = s > .02 ? (yapistir ? .065 : .145) * (.35 + .65 * s) * citirti : 0;
+  peelG.gain.value += (hedef - peelG.gain.value) * k;
+  peelF.frequency.value = (yapistir ? 1950 : 2200) + s * 1650 + (Math.random() - .5) * 170;
+  peelF.Q.value = yapistir ? 1.2 : 2.1;
+  if (s > .04) {
+    bantYol += dt * (8 + s * 34);
+    if (bantYol >= 1) {
+      bantYol = 0;
+      titre(yapistir ? 'select' : 'light', yapistir ? 62 : 40);
+    }
+  } else {
+    bantYol = 0;
+  }
+}
+
+function kaziSes(hizNorm, boyaOrani = 0, dt = .016) {
+  if (!ctx || !peelG) return;
+  const k = Math.min(1, dt * 20);
+  const s = sik(hizNorm, 0, 1), b = sik(boyaOrani, 0, 1);
+  const citirti = .65 + .35 * Math.sin(performance.now() * .13) * (.4 + .6 * Math.random());
+  const hedef = s > .02 && b > .08 ? .155 * (.28 + .72 * s) * b * citirti : 0;
+  peelG.gain.value += (hedef - peelG.gain.value) * k;
+  peelF.frequency.value = 1850 + b * 950 + s * 620 + (Math.random() - .5) * 260;
+  peelF.Q.value = 1.45 + b * .75;
+  if (s > .05 && b > .18) {
+    kaziYol += dt * (6 + s * 28 * b);
+    if (kaziYol >= 1) {
+      kaziYol = 0;
+      titre('select', 46);
+    }
+  } else if (s < .02) {
+    kaziYol = 0;
+  }
+}
+
+function kabukKopar(buyuk = .5) {
+  const g = sik(buyuk, .2, 1);
+  cit(2350 + Math.random() * 1100, .045 + g * .045, .13 + g * .12, 'bandpass', g > .7 ? 'medium' : 'light');
+  cit(4100, .026, .06 + g * .07, 'highpass');
+  if (g > .55) cit(340, .055, .1, 'lowpass');
+}
+
+function cit(frek, sure, guc, tip, hap) {
+  if (hap) titre(hap, 32);
+  if (!ctx || !gurBuf) return;
+  const simdi = performance.now();
+  if (simdi - citT > 50) { citT = simdi; citN = 0; }
+  if (++citN > 7) return;
+  try {
+    const k = ctx.createBufferSource();
+    k.buffer = gurBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = tip || 'highpass';
+    f.frequency.value = frek;
+    const z = ctx.createGain(), t = ctx.currentTime;
+    z.gain.setValueAtTime(guc, t);
+    z.gain.exponentialRampToValueAtTime(.001, t + sure);
+    k.connect(f).connect(z).connect(ctx.destination);
+    k.start(t, Math.random() * .6, sure + .02);
+  } catch (_) { }
+}
+
+function nota(f, t0 = 0, sure = .25, guc = .12, dalga = 'triangle') {
+  if (!ctx) return;
+  try {
+    const o = ctx.createOscillator(), z = ctx.createGain(), t = ctx.currentTime + t0;
+    o.type = dalga;
+    o.frequency.value = f;
+    z.gain.setValueAtTime(.0001, t);
+    z.gain.exponentialRampToValueAtTime(guc, t + .018);
+    z.gain.exponentialRampToValueAtTime(.001, t + sure);
+    o.connect(z).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + sure + .05);
+  } catch (_) { }
+}
+
+window.HIS = {
+  ac,
+  ctx: () => ctx,
+  titre,
+  ruloSes,
+  bantSes,
+  kaziSes,
+  kabukKopar,
+  cit,
+  nota,
+  tapeSnap: () => cit(2900, .08, .19, 'highpass', 'medium'),
+  peelDone: () => { cit(2600, .11, .17, 'bandpass', 'medium'); nota(880, .02, .18, .08); },
+  ribTick: () => cit(3200, .024, .055, 'bandpass', 'select'),
+  dip: () => cit(240, .21, .22, 'lowpass', 'medium'),
+  drip: () => cit(420, .12, .15, 'lowpass', 'heavy'),
+  rakingSweep: () => { nota(784, 0, .5, .08); nota(1175, .36, .65, .09); titre('success', 50); }
+};
+})();

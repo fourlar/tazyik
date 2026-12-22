@@ -1,0 +1,2426 @@
+// Kaba İnşaat · Yap-Sat Merkezi ve 3 Duvarlı Gezilebilir 3B Fotogerçekçi Oda Motoru
+// 3 farklı mimari tarzda proje (Mahalle Dairesi, Kaset Tavanlı Modern Loft, Akdeniz Kemerli Havuzlu Villa) × 4 bağlı oda = 12 benzersiz oda.
+// Salon, Yatak Odası ve Antrede 3 ayrı duvar (Sol Duvar, Karşı Duvar, Sağ Duvar) ayrı ayrı alçılanıp boyanır ve 1824×1152 panoramik 3B sahnede gezilerek görülür.
+// Mutfaklarda ıslak hacim gerçekçiliği uygulanır: karşı tezgâh duvarında saten alçı yoktur (su borusu tamiri + çimento harç + tam boy duvar seramiği + üst/alt dolaplar), yan duvarlar alçı+boya yapılır, zeminde ise parke yerine 60×60 büyük boy porselen yer fayansı (veya su geçirmez epoksi) döşenir.
+(() => {
+'use strict';
+
+const KAYIT_AN = 'tazyik:kaba:v3';
+const ESKI_KAYITLAR = ['tazyik:kaba:v2', 'tazyik:kaba:v1'];
+const REHBER_AN = 'tazyik:kaba:rehber_v2';
+const IW = 864, IH = 1152, YAN = 480, PW = IW + YAN * 2; // 1824 × 1152 gerçek 3 duvarlı panoramik sahne
+const sik = (v, a, b) => Math.max(a, Math.min(b, v));
+
+const ODA_SIRA = ['salon', 'mutfak', 'yatak', 'antre'];
+// Salon(5) + Mutfak(4: Sol Duvar, Sağ Duvar, Tesisat & Tam Duvar Fayansı, Büyük Yer Fayansı) + Yatak(5) + Antre(5) = 19 iş / proje
+const odaHedefSay = ok => ok === 'mutfak' ? 4 : 5;
+const TOPLAM_IS = ODA_SIRA.reduce((t, ok) => t + odaHedefSay(ok), 0); // 19
+
+const IKON = {
+  duvar: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><path d="M12 11v4c0 1.1-.9 2-2 2H9v3"/><path d="M7 4v3M16 4v4"/></svg>',
+  kapi: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M3 21h18"/><circle cx="15" cy="12" r="1"/></svg>',
+  mutfak: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 20v-6a4 4 0 0 1 8 0v1"/><path d="M15 18.5c0 .9-.7 1.5-1.5 1.5S12 19.4 12 18.5c0-1.1 1.5-2.5 1.5-2.5s1.5 1.4 1.5 2.5z"/><path d="M4 8h6M7 5v6"/></svg>',
+  karo: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>',
+  zemin: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/><path d="M3 17.5l9 4.5 9-4.5"/></svg>',
+  gec: '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  foto: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><circle cx="12" cy="13.5" r="3.2"/></svg>'
+};
+
+const PROJELER = [
+  {
+    k: 'ornek',
+    no: 'p1',
+    ad: 'Çamlık Apartmanı',
+    tarz: 'Klasik Mahalle Dairesi',
+    konum: '4 Oda · Ücretsiz Örnek Yap-Sat',
+    disEski: 'kb-dis-eski.jpg',
+    disYeni: 'kb-dis-yeni.jpg',
+    yanSol: 'kb-yan-p1-sol.jpg',
+    yanSag: 'kb-yan-p1-sag.jpg',
+    yanTavan: 96, yanZemin: 1068,
+    yanPrizSol: [136, 920, 42, 42],
+    yanPrizSag: [596, 920, 42, 42],
+    fiyat: 0,
+    tabanSatis: 115000,
+    tavanSatis: 148000,
+    dolapRenk: [236, 231, 221],
+    ustDolapRenk: [242, 238, 230],
+    aciklama: 'İstediğin zaman girip tüm mekanikleri deneyebileceğin örnek daire. Odaların 3 duvarını ayrı ayrı boya, mutfakta tesisatı onarıp tam boy duvar ve 60×60 yer fayansı döşe, içinde gez ve sat!'
+  },
+  {
+    k: 'yatirim',
+    no: 'p2',
+    ad: 'Boğaz Teras Rezidans',
+    tarz: 'Kaset Tavanlı Modern Loft',
+    konum: '4 Oda · İlk Büyük Yatırım',
+    disEski: 'kb-p2-dis-eski.jpg',
+    disYeni: 'kb-p2-dis-yeni.jpg',
+    yanSol: 'kb-yan-p2-sol.jpg',
+    yanSag: 'kb-yan-p2-sag.jpg',
+    yanTavan: 104, yanZemin: 1056,
+    yanPrizSol: [148, 904, 42, 42],
+    yanPrizSag: [584, 904, 42, 42],
+    fiyat: 120000,
+    tabanSatis: 305000,
+    tavanSatis: 368000,
+    dolapRenk: [54, 58, 66],
+    ustDolapRenk: [64, 69, 78],
+    aciklama: 'Brüt kaset beton tavanlı, siyah doğramalı şehir panoramalı modern loft. Usta işlerinden biriktirdiğin sermayeyle tapusunu al, bitirip yüksek kârla sat.'
+  },
+  {
+    k: 'villa',
+    no: 'p3',
+    ad: 'Koy Villası',
+    tarz: 'Akdeniz Kemerli & Havuzlu Villa',
+    konum: '4 Geniş Mekân · Üst Segment Villa',
+    disEski: 'kb-p3-dis-eski.jpg',
+    disYeni: 'kb-p3-dis-yeni.jpg',
+    yanSol: 'kb-yan-p3-sol.jpg',
+    yanSag: 'kb-yan-p3-sag.jpg',
+    yanTavan: 96, yanZemin: 1072,
+    yanPrizSol: [140, 916, 42, 42],
+    yanPrizSag: [592, 916, 42, 42],
+    fiyat: 260000,
+    tabanSatis: 630000,
+    tavanSatis: 760000,
+    dolapRenk: [219, 208, 189],
+    ustDolapRenk: [138, 102, 68],
+    aciklama: 'Ahşap kirişli yüksek tavanlar, kemerli deniz ve zeytinlik pencereleriyle özel havuzlu sahil villası. İlk satıştan gelen sermayeyle al, rekor fiyata teslim et.'
+  }
+];
+
+// 12 benzersiz odanın 864×1152 merkez fotoğraf koordinatları + 3 duvarlı panoramik köşe birleşim noktaları
+const ODA_VERI = {
+  // ---- PROJE 1: Çamlık Apartmanı ----
+  p1_salon: {
+    kod: 'p1_salon', ad: 'Geniş Salon', kisa: 'Salon', gor: 'kb-salon.jpg',
+    varsayilanZemin: 'epoksi', duvarMed: 155, zeminMed: 158,
+    vx: 424, vy: 468, yBack: 760, xBL: 48, xBR: 788, yTL: 172, yTR: 174,
+    tavanPoly: [[0, 0], [864, 0], [864, 125], [788, 174], [48, 172], [0, 145]],
+    duvarPoly: [[48, 172], [788, 174], [788, 760], [48, 761]],
+    zeminPoly: [[0, 785], [48, 761], [788, 760], [864, 793], [864, 1152], [0, 1152]],
+    supurgelik: [[[48, 761], [626, 760]], [[765, 760], [788, 760]]],
+    pencereler: [[82, 226, 289, 631], [67, 628, 299, 642]],
+    kapiDis: [626, 451, 765, 760],
+    kolKutu: [721, 596, 747, 626, 104],
+    hedefOda: 'mutfak',
+    noktalar: { duvar: [455, 415], orta: [695, 595], zemin: [395, 950] }
+  },
+  p1_mutfak: {
+    kod: 'p1_mutfak', ad: 'Daire Mutfağı', kisa: 'Mutfak', gor: 'kb-p1-mutfak.jpg', mutfakMi: true,
+    varsayilanZemin: 'yerfayans', duvarMed: 138, zeminMed: 144,
+    vx: 420, vy: 535, yBack: 825, xBL: 122, xBR: 696, yTL: 228, yTR: 228,
+    yBL: 805, yBR: 805,
+    tavanPoly: [[0, 0], [864, 0], [864, 72], [696, 228], [122, 228], [0, 96]],
+    duvarPoly: [],
+    zeminPoly: [[0, 882], [72, 834], [736, 834], [864, 945], [864, 1152], [0, 1152]],
+    supurgelik: [],
+    pencereler: [[128, 313, 358, 626]],
+    boruKutu: [412, 502, 538, 630],
+    tamFayansDuvar: [122, 228, 696, 632],
+    ustDolapKutu: [378, 246, 682, 412, 3],
+    tezgahDeck: [[122, 630], [696, 630], [736, 646], [72, 646]],
+    tezgahOn: [72, 646, 736, 666],
+    dolapOn: [72, 666, 736, 834],
+    evyeX: 468, kapakSay: 4,
+    hedefOda: 'yatak',
+    noktalar: { duvar: [525, 485], orta: [495, 535], zemin: [425, 975] }
+  },
+  p1_yatak: {
+    kod: 'p1_yatak', ad: 'Yatak Odası', kisa: 'Yatak', gor: 'kb-yatak.jpg',
+    varsayilanZemin: 'parke', duvarMed: 142, zeminMed: 146,
+    vx: 433, vy: 490, yBack: 766, xBL: 61, xBR: 805, yTL: 118, yTR: 118,
+    tavanPoly: [[0, 0], [864, 0], [864, 52], [805, 118], [61, 118], [0, 48]],
+    duvarPoly: [[61, 118], [805, 118], [805, 766], [61, 767]],
+    zeminPoly: [[0, 803], [61, 767], [805, 766], [864, 803], [864, 1152], [0, 1152]],
+    supurgelik: [[[61, 767], [83, 767]], [[288, 767], [805, 766]]],
+    pencereler: [[585, 252, 765, 566]],
+    kapiDis: [83, 297, 288, 769],
+    kolKutu: [228, 507, 263, 562, 74],
+    hedefOda: 'antre',
+    noktalar: { duvar: [438, 435], orta: [185, 530], zemin: [450, 950] }
+  },
+  p1_antre: {
+    kod: 'p1_antre', ad: 'Antre & Hol', kisa: 'Antre', gor: 'kb-antre.jpg',
+    varsayilanZemin: 'sec', duvarMed: 150, zeminMed: 145,
+    vx: 432, vy: 530, yBack: 833, xBL: 62, xBR: 803, yTL: 141, yTR: 141,
+    tavanPoly: [[0, 0], [864, 0], [864, 69], [803, 141], [62, 141], [0, 65]],
+    duvarPoly: [[62, 141], [803, 141], [803, 833], [62, 833]],
+    zeminPoly: [[0, 879], [62, 833], [803, 833], [864, 872], [864, 1152], [0, 1152]],
+    supurgelik: [[[62, 833], [534, 833]], [[765, 833], [803, 833]]],
+    pencereler: [[104, 148, 438, 259]],
+    kapiDis: [534, 342, 765, 834],
+    kolKutu: [557, 576, 592, 632, 122],
+    hedefOda: 'salon',
+    noktalar: { duvar: [295, 515], orta: [650, 585], zemin: [415, 985] }
+  },
+
+  // ---- PROJE 2: Boğaz Teras Rezidans (Brüt Kaset Tavanlı Modern Loft) ----
+  p2_salon: {
+    kod: 'p2_salon', ad: 'Panoramik Loft Salon', kisa: 'Salon', gor: 'kb-p2-salon.jpg', tavanKorunur: true,
+    varsayilanZemin: 'epoksi', duvarMed: 138, zeminMed: 162,
+    vx: 432, vy: 510, yBack: 768, xBL: 82, xBR: 762, yTL: 264, yTR: 264,
+    tavanPoly: [[0, 0], [864, 0], [864, 175], [762, 264], [82, 264], [0, 198]],
+    duvarPoly: [[82, 264], [762, 264], [762, 768], [82, 768]],
+    zeminPoly: [[0, 822], [82, 768], [762, 768], [864, 835], [864, 1152], [0, 1152]],
+    supurgelik: [[[82, 768], [100, 768]], [[372, 768], [584, 768]], [[742, 768], [762, 768]]],
+    pencereler: [[100, 276, 372, 768]],
+    kapiDis: [584, 424, 742, 768],
+    kolKutu: [600, 594, 632, 630, 104],
+    hedefOda: 'mutfak',
+    noktalar: { duvar: [478, 450], orta: [663, 590], zemin: [432, 955] }
+  },
+  p2_mutfak: {
+    kod: 'p2_mutfak', ad: 'Endüstriyel Loft Mutfak', kisa: 'Mutfak', gor: 'kb-p2-mutfak.jpg', mutfakMi: true, tavanKorunur: true,
+    varsayilanZemin: 'yerfayans', duvarMed: 136, zeminMed: 158,
+    vx: 425, vy: 520, yBack: 794, xBL: 68, xBR: 756, yTL: 216, yTR: 216,
+    yBL: 794, yBR: 834,
+    tavanPoly: [[0, 0], [864, 0], [864, 138], [756, 216], [68, 216], [0, 180]],
+    duvarPoly: [],
+    zeminPoly: [[0, 842], [68, 794], [322, 794], [322, 834], [810, 834], [864, 875], [864, 1152], [0, 1152]],
+    supurgelik: [[[68, 794], [322, 794]]],
+    pencereler: [[68, 436, 430, 609]],
+    boruKutu: [502, 406, 690, 652],
+    tamFayansDuvar: [68, 216, 756, 795],
+    ustDolapKutu: [452, 236, 742, 396, 3],
+    tezgahDeck: [[330, 652], [756, 652], [810, 662], [322, 662]],
+    tezgahOn: [322, 662, 810, 682],
+    dolapOn: [322, 682, 810, 834],
+    evyeX: 595, kapakSay: 4,
+    hedefOda: 'yatak',
+    noktalar: { duvar: [590, 515], orta: [595, 535], zemin: [410, 975] }
+  },
+  p2_yatak: {
+    kod: 'p2_yatak', ad: 'Teras Süit Odası', kisa: 'Süit', gor: 'kb-p2-yatak.jpg',
+    varsayilanZemin: 'parke', duvarMed: 136, zeminMed: 158,
+    vx: 432, vy: 520, yBack: 762, xBL: 124, xBR: 750, yTL: 304, yTR: 304,
+    tavanPoly: [[0, 0], [864, 0], [864, 194], [750, 304], [124, 304], [0, 186]],
+    duvarPoly: [[124, 304], [750, 304], [750, 762], [124, 762]],
+    zeminPoly: [[0, 836], [124, 762], [750, 762], [864, 845], [864, 1152], [0, 1152]],
+    supurgelik: [[[124, 762], [133, 762]], [[287, 762], [578, 762]], [[712, 762], [750, 762]]],
+    pencereler: [[578, 404, 712, 756]],
+    kapiDis: [133, 404, 287, 762],
+    kolKutu: [248, 578, 276, 614, 108],
+    hedefOda: 'antre',
+    noktalar: { duvar: [432, 495], orta: [210, 580], zemin: [432, 955] }
+  },
+  p2_antre: {
+    kod: 'p2_antre', ad: 'Galeri Hol', kisa: 'Antre', gor: 'kb-p2-antre.jpg',
+    varsayilanZemin: 'parke', duvarMed: 146, zeminMed: 158,
+    vx: 432, vy: 540, yBack: 832, xBL: 52, xBR: 808, yTL: 262, yTR: 262,
+    tavanPoly: [[0, 0], [864, 0], [864, 214], [808, 262], [52, 262], [0, 224]],
+    duvarPoly: [[52, 262], [808, 262], [808, 834], [52, 832]],
+    zeminPoly: [[0, 868], [52, 832], [808, 834], [864, 872], [864, 1152], [0, 1152]],
+    supurgelik: [[[52, 832], [62, 832]], [[174, 832], [605, 833]], [[789, 834], [808, 834]]],
+    pencereler: [[62, 272, 174, 824]],
+    kapiDis: [605, 428, 789, 834],
+    kolKutu: [620, 628, 654, 662, 120],
+    hedefOda: 'salon',
+    noktalar: { duvar: [445, 510], orta: [695, 625], zemin: [432, 985] }
+  },
+
+  // ---- PROJE 3: Koy Villası (Akdeniz Ahşap Kirişli & Kemerli Havuzlu Villa) ----
+  p3_salon: {
+    kod: 'p3_salon', ad: 'Kemerli Villa Salonu', kisa: 'Salon', gor: 'kb-p3-salon.jpg', tavanKorunur: true,
+    varsayilanZemin: 'epoksi', duvarMed: 135, zeminMed: 152,
+    vx: 432, vy: 530, yBack: 818, xBL: 78, xBR: 786, yTL: 152, yTR: 152,
+    tavanPoly: [[0, 0], [864, 0], [864, 115], [786, 152], [78, 152], [0, 82]],
+    duvarPoly: [[78, 152], [786, 152], [786, 818], [78, 820]],
+    zeminPoly: [[0, 884], [78, 820], [786, 818], [864, 882], [864, 1152], [0, 1152]],
+    supurgelik: [[[78, 820], [583, 818]], [[755, 818], [786, 818]]],
+    pencereler: [],
+    kemerPencereler: [[124, 297, 318, 759]],
+    kapiDis: [583, 419, 755, 818],
+    kolKutu: [597, 616, 628, 658, 108],
+    hedefOda: 'mutfak',
+    noktalar: { duvar: [452, 455], orta: [668, 615], zemin: [432, 980] }
+  },
+  p3_mutfak: {
+    kod: 'p3_mutfak', ad: 'Akdeniz Bahçe Mutfağı', kisa: 'Mutfak', gor: 'kb-p3-mutfak.jpg', mutfakMi: true, tavanKorunur: true,
+    varsayilanZemin: 'yerfayans', duvarMed: 132, zeminMed: 158,
+    vx: 445, vy: 560, yBack: 832, xBL: 104, xBR: 802, yTL: 304, yTR: 304,
+    yBL: 876, yBR: 832,
+    tavanPoly: [[0, 0], [864, 0], [864, 275], [802, 304], [104, 304], [0, 215]],
+    duvarPoly: [],
+    zeminPoly: [[0, 902], [50, 876], [518, 876], [518, 832], [802, 832], [864, 858], [864, 1152], [0, 1152]],
+    supurgelik: [[[518, 832], [802, 832]]],
+    pencereler: [],
+    kemerPencereler: [[518, 364, 758, 682]],
+    boruKutu: [248, 554, 370, 668],
+    tamFayansDuvar: [104, 304, 802, 834],
+    ustRafKutu: [132, 376, 488, 492],
+    tezgahDeck: [[104, 668], [504, 668], [518, 690], [50, 690]],
+    tezgahOn: [50, 690, 518, 712],
+    dolapOn: [50, 712, 518, 876],
+    evyeX: 318, kapakSay: 3,
+    hedefOda: 'yatak',
+    noktalar: { duvar: [310, 575], orta: [310, 585], zemin: [465, 985] }
+  },
+  p3_yatak: {
+    kod: 'p3_yatak', ad: 'Koy Ebeveyn Süiti', kisa: 'Süit', gor: 'kb-p3-yatak.jpg',
+    varsayilanZemin: 'parke', duvarMed: 132, zeminMed: 146,
+    vx: 432, vy: 550, yBack: 800, xBL: 149, xBR: 716, yTL: 338, yTR: 338,
+    tavanPoly: [[0, 0], [864, 0], [864, 224], [716, 338], [149, 338], [0, 212]],
+    duvarPoly: [[149, 338], [716, 338], [716, 800], [149, 802]],
+    zeminPoly: [[0, 936], [149, 802], [716, 800], [864, 932], [864, 1152], [0, 1152]],
+    supurgelik: [[[149, 802], [200, 801]], [[358, 801], [716, 800]]],
+    pencereler: [],
+    kemerPencereler: [[470, 424, 692, 673]],
+    kapiDis: [200, 434, 358, 801],
+    kolKutu: [330, 610, 352, 646, 102],
+    hedefOda: 'antre',
+    noktalar: { duvar: [418, 490], orta: [278, 615], zemin: [432, 975] }
+  },
+  p3_antre: {
+    kod: 'p3_antre', ad: 'Avlulu Villa Fuayesi', kisa: 'Fuaye', gor: 'kb-p3-antre.jpg', tavanKorunur: true,
+    varsayilanZemin: 'epoksi', duvarMed: 138, zeminMed: 145,
+    vx: 430, vy: 540, yBack: 814, xBL: 126, xBR: 735, yTL: 64, yTR: 64,
+    tavanPoly: [[0, 0], [864, 0], [864, 64], [735, 64], [126, 64], [0, 64]],
+    duvarPoly: [[126, 64], [735, 64], [735, 814], [126, 814]],
+    zeminPoly: [[0, 912], [126, 814], [735, 814], [864, 912], [864, 1152], [0, 1152]],
+    supurgelik: [[[126, 814], [548, 814]], [[686, 814], [735, 814]]],
+    pencereler: [],
+    eyikKemer: [[142, 200, 288, 104, 434, 200, 266]],
+    kapiDis: [548, 434, 686, 804],
+    kolKutu: [549, 622, 574, 646, 110],
+    hedefOda: 'salon',
+    noktalar: { duvar: [315, 515], orta: [618, 618], zemin: [430, 980] }
+  }
+};
+
+const projeBul = pk => PROJELER.find(p => p.k === pk) || PROJELER[0];
+const odaTanimAl = (pk, ok) => ODA_VERI[projeBul(pk).no + '_' + ok];
+
+let B = null;
+let gorunum = '';
+let aktifProjeK = 'ornek';
+let aktifOdaK = 'salon';
+let kabaGoster = false, fotoMod = false;
+let kokEl = null, odaCv = null, odaGx = null;
+let panX = 0, panY = 0, panVx = 0, panVy = 0, hedefPan = null, surukle = null, gecisAnim = null, rafId = 0;
+
+function bosOdaDurum() {
+  return {
+    alci: false,
+    duvar: null,    // Karşı Duvar: { renkNo, renkAd, rgb:[r,g,b], yildiz }
+    duvarSol: null, // Sol Duvar:   { renkNo, renkAd, rgb:[r,g,b], yildiz }
+    duvarSag: null, // Sağ Duvar:   { renkNo, renkAd, rgb:[r,g,b], yildiz }
+    kapi: null,     // { renkNo, renkAd, hex, rgb:[r,g,b], yildiz }
+    mutfak: null,   // { renkNo, renkAd, hex, rgb:[r,g,b], yildiz }
+    zemin: null     // { tip:'epoksi'|'parke'|'yerfayans', ad, paletNo/tonNo/karoNo, dokuUrl, yildiz }
+  };
+}
+function bosProjeDurum(alindi) {
+  return {
+    alindi: !!alindi,
+    satisSayisi: 0,
+    sonSatis: 0,
+    odalar: { salon: bosOdaDurum(), mutfak: bosOdaDurum(), yatak: bosOdaDurum(), antre: bosOdaDurum() }
+  };
+}
+let veri = {
+  ornek: bosProjeDurum(true),
+  yatirim: bosProjeDurum(false),
+  villa: bosProjeDurum(false)
+};
+
+function yukleKayit() {
+  try {
+    let hamStr = localStorage.getItem(KAYIT_AN);
+    for (const ek of ESKI_KAYITLAR) if (!hamStr) hamStr = localStorage.getItem(ek);
+    const ham = JSON.parse(hamStr || 'null');
+    if (!ham || typeof ham !== 'object') return;
+    for (const p of PROJELER) {
+      const kp = ham[p.k];
+      if (!kp) continue;
+      const yeni = bosProjeDurum(p.fiyat === 0 || !!kp.alindi);
+      yeni.satisSayisi = kp.satisSayisi | 0;
+      yeni.sonSatis = kp.sonSatis | 0;
+      if (kp.odalar) {
+        for (const ok of ODA_SIRA) {
+          if (kp.odalar[ok]) {
+            const o = Object.assign(bosOdaDurum(), kp.odalar[ok]);
+            // Mutfakta eski kayıttan kalma parke veya karşı duvar saten boyası varsa temizle
+            if (ok === 'mutfak') {
+              o.duvar = null;
+              if (o.zemin && o.zemin.tip === 'parke') o.zemin = null;
+            }
+            yeni.odalar[ok] = o;
+          }
+        }
+      }
+      veri[p.k] = yeni;
+    }
+  } catch (_) {}
+}
+function kaydet() {
+  try { localStorage.setItem(KAYIT_AN, JSON.stringify(veri)); } catch (_) {}
+}
+yukleKayit();
+
+// Görsel & Analiz Önbelleği
+const RESIM = {}, ANALIZ = {}, YAN_ANALIZ = {}, KOMPOZIT = {}, KABA_PANO = {}, ZEMIN_DOKU = {};
+function resimYukle(ad, cb) {
+  if (RESIM[ad] && RESIM[ad].complete && RESIM[ad].naturalWidth > 0) { if (cb) cb(RESIM[ad]); return RESIM[ad]; }
+  if (!RESIM[ad]) {
+    const im = new Image();
+    im.onload = () => { KOMPOZIT_KIRLET(); if (cb) cb(im); cizOda(); };
+    im.src = 'g/' + ad;
+    RESIM[ad] = im;
+  } else if (cb) {
+    const eski = RESIM[ad].onload;
+    RESIM[ad].onload = () => { if (eski) eski(); cb(RESIM[ad]); };
+  }
+  return RESIM[ad];
+}
+function zeminDokuIm(url, key) {
+  if (!url) return null;
+  if (ZEMIN_DOKU[key] && ZEMIN_DOKU[key].src === url && ZEMIN_DOKU[key].complete) return ZEMIN_DOKU[key];
+  const im = new Image();
+  im.onload = () => { delete KOMPOZIT[key]; cizOda(); };
+  im.src = url;
+  ZEMIN_DOKU[key] = im;
+  return null;
+}
+function KOMPOZIT_KIRLET(projeK, odaK) {
+  if (projeK && odaK) {
+    delete KOMPOZIT[projeK + ':' + odaK];
+    delete KABA_PANO[projeK + ':' + odaK];
+  } else {
+    for (const k of Object.keys(KOMPOZIT)) delete KOMPOZIT[k];
+    for (const k of Object.keys(KABA_PANO)) delete KABA_PANO[k];
+  }
+}
+
+function kutuBulanik(src, w, h, r) {
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), cap = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const yw = y * w;
+    let top = src[yw] * (r + 1);
+    for (let x = 1; x <= r; x++) top += src[yw + Math.min(w - 1, x)];
+    for (let x = 0; x < w; x++) {
+      tmp[yw + x] = top / cap;
+      top += src[yw + Math.min(w - 1, x + r + 1)] - src[yw + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let top = tmp[x] * (r + 1);
+    for (let y = 1; y <= r; y++) top += tmp[Math.min(h - 1, y) * w + x];
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = top / cap;
+      top += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+    }
+  }
+  return out;
+}
+
+function yanDuvarVeriAl(ad) {
+  if (YAN_ANALIZ[ad]) return YAN_ANALIZ[ad];
+  const im = resimYukle(ad);
+  if (!im.complete || !im.naturalWidth) return null;
+  const w = 780, h = 1180, cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const x = cv.getContext('2d');
+  x.drawImage(im, 0, 0, w, h);
+  const data = x.getImageData(0, 0, w, h).data;
+  return (YAN_ANALIZ[ad] = { w, h, data });
+}
+
+// Panoramik 3B Yan Duvar Eğrileri (Sol Duvar: 0..xL, Sağ Duvar: xR..PW)
+function yanSinirlar(T) {
+  const xL = YAN + T.xBL, xR = YAN + T.xBR;
+  const yTL = T.yTL, yTR = T.yTR;
+  const yBL = T.yBL ?? T.yBack, yBR = T.yBR ?? T.yBack;
+  const yFarTopL = Math.max(20, yTL - 120), yFarBotL = Math.min(1015, yBL + 162);
+  const yFarTopR = Math.max(20, yTR - 120), yFarBotR = Math.min(1015, yBR + 162);
+  return {
+    xL, xR, yTL, yTR, yBL, yBR,
+    solUst: x => yTL - (yTL - yFarTopL) * Math.pow(sik((xL - x) / xL, 0, 1), .86),
+    solAlt: x => yBL + (yFarBotL - yBL) * Math.pow(sik((xL - x) / xL, 0, 1), .86),
+    sagUst: x => yTR - (yTR - yFarTopR) * Math.pow(sik((x - xR) / (PW - xR), 0, 1), .86),
+    sagAlt: x => yBR + (yFarBotR - yBR) * Math.pow(sik((x - xR) / (PW - xR), 0, 1), .86)
+  };
+}
+
+// Merkez 864×1152 fotoğraf analizi
+function odaAnaliz(T) {
+  if (!T) return null;
+  if (ANALIZ[T.kod]) return ANALIZ[T.kod];
+  const im = resimYukle(T.gor);
+  if (!im.complete || !im.naturalWidth) return null;
+
+  const cv = document.createElement('canvas'); cv.width = IW; cv.height = IH;
+  const x = cv.getContext('2d');
+  x.drawImage(im, 0, 0, IW, IH);
+  const bazData = x.getImageData(0, 0, IW, IH).data;
+
+  const mCv = document.createElement('canvas'); mCv.width = IW; mCv.height = IH;
+  const mx = mCv.getContext('2d');
+  const polyCiz = (pts, stil) => {
+    if (!pts || !pts.length) return;
+    mx.fillStyle = stil;
+    mx.beginPath();
+    pts.forEach(([px, py], i) => mx[i ? 'lineTo' : 'moveTo'](px, py));
+    mx.closePath();
+    mx.fill();
+  };
+  polyCiz(T.duvarPoly, '#ff0000');
+  polyCiz(T.tavanPoly, '#00ff00');
+  polyCiz(T.zeminPoly, '#0000ff');
+
+  mx.fillStyle = '#000000';
+  for (const [x0, y0, x1, y1] of (T.pencereler || [])) mx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  for (const [x0, y0, x1, y1] of (T.kemerPencereler || [])) {
+    const r = (x1 - x0) / 2;
+    mx.beginPath();
+    mx.arc((x0 + x1) / 2, y0 + r, r, Math.PI, 0);
+    mx.lineTo(x1, y1); mx.lineTo(x0, y1); mx.closePath(); mx.fill();
+  }
+  for (const [x0, y0, cx, cy, x1, y1, yAlt] of (T.eyikKemer || [])) {
+    mx.beginPath();
+    mx.moveTo(x0, y0); mx.quadraticCurveTo(cx, cy, x1, y1);
+    mx.lineTo(x1, yAlt); mx.lineTo(x0, yAlt); mx.closePath(); mx.fill();
+  }
+  if (T.kapiDis) {
+    const [x0, y0, x1, y1] = T.kapiDis;
+    mx.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  const mData = mx.getImageData(0, 0, IW, IH).data;
+
+  const mask = new Uint8Array(IW * IH);
+  const lum = new Float32Array(IW * IH);
+  const duvLum = new Float32Array(IW * IH);
+  const kapiVarMi = !!T.kapiDis;
+  const [kx0, ky0, kx1, ky1] = T.kapiDis || [0, 0, 0, 0];
+  const [hx0, hy0, hx1, hy1, hEsik] = T.kolKutu || [0, 0, 0, 0, 0];
+
+  const [bx0, by0, bx1, by1] = T.boruKutu || [0, 0, 0, 0];
+  const mutfakBoruAlan = (xi, yi) => T.boruKutu && xi >= bx0 - 16 && xi <= bx1 + 16 && yi >= by0 - 16 && yi <= by1 + 16;
+  const mutfakCamAlan = (xi, yi) => {
+    for (const [x0, y0, x1, y1] of (T.pencereler || [])) if (xi >= x0 - 10 && xi <= x1 + 10 && yi >= y0 - 10 && yi <= y1 + 10) return true;
+    for (const [x0, y0, x1, y1] of (T.kemerPencereler || [])) if (xi >= x0 - 10 && xi <= x1 + 10 && yi >= y0 - 10 && yi <= y1 + 10) return true;
+    return false;
+  };
+
+  for (let y = 0, c = 0; y < IH; y++) {
+    for (let i = 0; i < IW; i++, c++) {
+      const q = c * 4;
+      const L = .299 * bazData[q] + .587 * bazData[q + 1] + .114 * bazData[q + 2];
+      lum[c] = L;
+      if (kapiVarMi && i >= kx0 && i < kx1 && y >= ky0 && y < ky1) {
+        const kolAlan = i >= hx0 && i <= hx1 && y >= hy0 && y <= hy1;
+        mask[c] = (kolAlan && L < hEsik) ? 4 : 3;
+        duvLum[c] = T.duvarMed;
+      } else if (mData[q + 2] > 128) {
+        mask[c] = 5;
+        duvLum[c] = T.duvarMed;
+      } else if (mData[q + 1] > 128) {
+        mask[c] = T.tavanKorunur ? 0 : 1;
+        duvLum[c] = L;
+      } else if (mData[q] > 128) {
+        mask[c] = 2;
+        duvLum[c] = L;
+      } else {
+        mask[c] = 0;
+        duvLum[c] = (T.mutfakMi && !mutfakBoruAlan(i, y) && !mutfakCamAlan(i, y)) ? Math.max(T.duvarMed * .82, Math.min(T.duvarMed * 1.18, L)) : T.duvarMed;
+      }
+    }
+  }
+  const isikYumusak = kutuBulanik(duvLum, IW, IH, 16);
+  const zeminYumusak = kutuBulanik(lum, IW, IH, 14);
+  return (ANALIZ[T.kod] = { bazCv: cv, bazData, mask, lum, isikYumusak, zeminYumusak });
+}
+
+// Gerçekçi Islak Hacim Mutfak Karşı Duvarı: Tam Boy Seramik Fayans Kaplama + Üst Dolap/Raf + Kuvars Tezgâh + Alt Dolaplar
+function mutfakBitmisCiz(ox, P, T, od, an) {
+  if (!T.mutfakMi || !od.mutfak) return;
+  const isikS = an.isikYumusak;
+  const isikOran = (xLocal, y) => {
+    const xi = sik(Math.round(xLocal), 0, IW - 1), yi = sik(Math.round(y), 0, IH - 1);
+    return sik(isikS[yi * IW + xi] / T.duvarMed, .58, 1.22);
+  };
+
+  // 1. Tezgâh ve Dolap Üstündeki KARŞI DUVARIN TAMAMI Fayans Kaplama (Pencere boşlukları hariç!)
+  const [fx0, fy0, fx1, fy1] = T.tamFayansDuvar;
+  const [tr, tg, tb] = od.mutfak.rgb || [31, 111, 92];
+  const kw = 46, kh = 26;
+
+  ox.save();
+  // Karşı duvar alanı klipsi (pencereleri evenodd ile çıkararak pencere doğramalarını %100 koru!)
+  ox.beginPath();
+  ox.rect(YAN + fx0, fy0, fx1 - fx0, fy1 - fy0);
+  for (const [px0, py0, px1, py1] of (T.pencereler || [])) {
+    ox.rect(YAN + px0 - 2, py0 - 2, (px1 - px0) + 4, (py1 - py0) + 4);
+  }
+  for (const [px0, py0, px1, py1] of (T.kemerPencereler || [])) {
+    const r = (px1 - px0) / 2 + 3, cx = YAN + (px0 + px1) / 2, cy = py0 + (px1 - px0) / 2;
+    ox.moveTo(cx - r, py1 + 3);
+    ox.lineTo(cx - r, cy);
+    ox.arc(cx, cy, r, Math.PI, 0);
+    ox.lineTo(cx + r, py1 + 3);
+    ox.closePath();
+  }
+  ox.clip('evenodd');
+
+  // Su geçirmez derz zemini
+  ox.fillStyle = '#e5dfd3';
+  ox.fillRect(YAN + fx0, fy0, fx1 - fx0, fy1 - fy0);
+
+  for (let r = 0, yy = fy0; yy < fy1; r++, yy += kh) {
+    const kayma = (r & 1) ? kw * .5 : 0;
+    for (let xx = fx0 - kayma; xx < fx1; xx += kw) {
+      const lx = Math.max(fx0, xx) + 1.1, cy = yy + 1.1;
+      const cw = Math.min(fx1, xx + kw) - Math.max(fx0, xx) - 2.2;
+      const ch = Math.min(fy1, yy + kh) - yy - 2.2;
+      if (cw <= 1.5 || ch <= 1.5) continue;
+      const sh = isikOran(lx + cw * .5, cy + ch * .5);
+      const vary = .96 + (((Math.round(xx * 7 + yy * 13) % 9) - 4) * .01);
+      const rr = sik(Math.round(tr * sh * vary), 0, 255);
+      const gg = sik(Math.round(tg * sh * vary), 0, 255);
+      const bb = sik(Math.round(tb * sh * vary), 0, 255);
+      const gx = YAN + lx;
+      ox.fillStyle = `rgb(${rr},${gg},${bb})`;
+      ox.fillRect(gx, cy, cw, ch);
+      ox.fillStyle = `rgba(255,255,255,${sik(.13 + (sh - .8) * .26, .07, .32)})`;
+      ox.fillRect(gx, cy, cw, 2.2);
+      ox.fillRect(gx, cy, 1.8, ch);
+      ox.fillStyle = 'rgba(0,0,0,.17)';
+      ox.fillRect(gx, cy + ch - 1.6, cw, 1.6);
+    }
+  }
+  // Tavan birleşim gölgesi
+  const ustGol = ox.createLinearGradient(0, fy0, 0, fy0 + 22);
+  ustGol.addColorStop(0, 'rgba(0,0,0,.28)');
+  ustGol.addColorStop(1, 'rgba(0,0,0,0)');
+  ox.fillStyle = ustGol;
+  ox.fillRect(YAN + fx0, fy0, fx1 - fx0, 22);
+  ox.restore();
+
+  // 1B. Üst Mutfak Dolapları veya Doğal Meşe Mutfak Rafı (tam boy fayans duvarın üstüne monte!)
+  if (T.ustDolapKutu) {
+    const [ux0, uy0, ux1, uy1, uSay] = T.ustDolapKutu;
+    const [ur, ug, ub] = P.ustDolapRenk || P.dolapRenk;
+    const koyuUst = (ur + ug + ub) < 300;
+    ox.save();
+    // Fayans üstüne düşen dolap gölgesi
+    const dGol = ox.createLinearGradient(0, uy1, 0, uy1 + 22);
+    dGol.addColorStop(0, 'rgba(0,0,0,.32)');
+    dGol.addColorStop(1, 'rgba(0,0,0,0)');
+    ox.fillStyle = dGol;
+    ox.fillRect(YAN + ux0 + 4, uy1, ux1 - ux0 - 4, 22);
+
+    const uw = (ux1 - ux0) / uSay, uh = uy1 - uy0;
+    for (let k = 0; k < uSay; k++) {
+      const lx = ux0 + k * uw + 1.5, kw2 = uw - 3, gx = YAN + lx;
+      const sh = isikOran(lx + kw2 * .5, uy0 + uh * .5);
+      const cR = sik(Math.round(ur * (.76 + .26 * sh)), 0, 255);
+      const cG = sik(Math.round(ug * (.76 + .26 * sh)), 0, 255);
+      const cB = sik(Math.round(ub * (.76 + .26 * sh)), 0, 255);
+      ox.fillStyle = `rgb(${cR},${cG},${cB})`;
+      ox.beginPath(); ox.roundRect(gx, uy0, kw2, uh, 2.5); ox.fill();
+      ox.strokeStyle = koyuUst ? 'rgba(255,255,255,.1)' : 'rgba(90,74,56,.18)';
+      ox.lineWidth = 1.2;
+      ox.strokeRect(gx + 6, uy0 + 7, kw2 - 12, uh - 14);
+      ox.fillStyle = koyuUst ? '#c8ccd2' : '#53493f';
+      ox.beginPath(); ox.roundRect(gx + (kw2 - 26) / 2, uy1 - 13, 26, 3.8, 2); ox.fill();
+    }
+    // Alt LED tezgâh aydınlatma sıcak yansıması
+    const led = ox.createLinearGradient(0, uy1, 0, uy1 + 42);
+    led.addColorStop(0, 'rgba(255,244,214,.28)');
+    led.addColorStop(1, 'rgba(255,244,214,0)');
+    ox.fillStyle = led;
+    ox.fillRect(YAN + ux0 + 8, uy1, ux1 - ux0 - 16, 42);
+    ox.restore();
+  } else if (T.ustRafKutu) {
+    // Akdeniz villasında fayans duvar üstünde sıcak masif ahşap çift açık mutfak rafı
+    const [rx0, ry0, rx1, ry1] = T.ustRafKutu;
+    ox.save();
+    for (const yy of [ry0 + 18, ry1]) {
+      ox.fillStyle = 'rgba(0,0,0,.26)';
+      ox.fillRect(YAN + rx0 + 4, yy + 10, rx1 - rx0, 10);
+      const rg = ox.createLinearGradient(0, yy, 0, yy + 11);
+      rg.addColorStop(0, '#b58453'); rg.addColorStop(1, '#7c532b');
+      ox.fillStyle = rg;
+      ox.beginPath(); ox.roundRect(YAN + rx0, yy, rx1 - rx0, 11, 2); ox.fill();
+    }
+    ox.restore();
+  }
+
+  // 2. Mimari Mutfak Alt Dolapları
+  const [dx0, dy0, dx1, dy1] = T.dolapOn;
+  const [dr, dg, db] = P.dolapRenk || [234, 229, 219];
+  const koyuDolap = (dr + dg + db) < 300;
+  const bazaH = 17, govdeH = dy1 - dy0 - bazaH;
+  ox.save();
+  ox.fillStyle = koyuDolap ? '#1b1d21' : '#332c25';
+  ox.fillRect(YAN + dx0 + 2, dy1 - bazaH, dx1 - dx0 - 4, bazaH);
+  const nKap = T.kapakSay || 4, kapW = (dx1 - dx0) / nKap;
+  for (let k = 0; k < nKap; k++) {
+    const lx = dx0 + k * kapW + 1.5, kw2 = kapW - 3, gx = YAN + lx;
+    const sh = isikOran(lx + kw2 * .5, dy0 + govdeH * .45);
+    const gR = sik(Math.round(dr * (.74 + .28 * sh)), 0, 255);
+    const gG = sik(Math.round(dg * (.74 + .28 * sh)), 0, 255);
+    const gB = sik(Math.round(db * (.74 + .28 * sh)), 0, 255);
+    const grd = ox.createLinearGradient(gx, dy0, gx, dy0 + govdeH);
+    grd.addColorStop(0, `rgb(${sik(gR + 8, 0, 255)},${sik(gG + 8, 0, 255)},${sik(gB + 8, 0, 255)})`);
+    grd.addColorStop(1, `rgb(${sik(gR - 14, 0, 255)},${sik(gG - 14, 0, 255)},${sik(gB - 14, 0, 255)})`);
+    ox.fillStyle = grd;
+    ox.beginPath(); ox.roundRect(gx, dy0 + 1, kw2, govdeH - 2, 2.5); ox.fill();
+    ox.strokeStyle = koyuDolap ? 'rgba(255,255,255,.08)' : 'rgba(90,74,56,.16)';
+    ox.lineWidth = 1.2;
+    ox.strokeRect(gx + 7, dy0 + 9, kw2 - 14, govdeH - 20);
+    const kulpW = Math.min(36, kw2 * .26), kulpX = gx + (kw2 - kulpW) / 2, kulpY = dy0 + 17;
+    ox.fillStyle = koyuDolap ? '#c8ccd2' : '#53493f';
+    ox.beginPath(); ox.roundRect(kulpX, kulpY, kulpW, 4.2, 2); ox.fill();
+  }
+  const tGol = ox.createLinearGradient(0, dy0, 0, dy0 + 15);
+  tGol.addColorStop(0, 'rgba(0,0,0,.34)'); tGol.addColorStop(1, 'rgba(0,0,0,0)');
+  ox.fillStyle = tGol;
+  ox.fillRect(YAN + dx0, dy0, dx1 - dx0, 15);
+  ox.restore();
+
+  // 3. Kuvars Mermer Tezgâh Tablası + Çelik Evye & Kuğu Mutfak Bataryası
+  const [tx0, ty0, tx1, ty1] = T.tezgahOn;
+  ox.save();
+  const deckGrd = ox.createLinearGradient(YAN + tx0, ty0 - 28, YAN + tx1, ty0);
+  deckGrd.addColorStop(0, '#ebe6dc'); deckGrd.addColorStop(.5, '#f7f4ee'); deckGrd.addColorStop(1, '#ded7ca');
+  ox.fillStyle = deckGrd;
+  ox.beginPath();
+  T.tezgahDeck.forEach(([px, py], i) => ox[i ? 'lineTo' : 'moveTo'](YAN + px, py));
+  ox.closePath();
+  ox.fill();
+
+  const ex = YAN + T.evyeX, ey = (T.tezgahDeck[0][1] + ty0) * .5;
+  ox.fillStyle = '#6c737b';
+  ox.beginPath(); ox.roundRect(ex - 48, ey - 7, 96, 13, 3); ox.fill();
+  ox.strokeStyle = '#d6dce2'; ox.lineWidth = 1.6; ox.stroke();
+
+  const onGrd = ox.createLinearGradient(0, ty0, 0, ty1);
+  onGrd.addColorStop(0, '#faf7f1'); onGrd.addColorStop(.25, '#efeae0'); onGrd.addColorStop(1, '#cfc7b8');
+  ox.fillStyle = onGrd;
+  ox.beginPath(); ox.roundRect(YAN + tx0 - 2, ty0, tx1 - tx0 + 4, ty1 - ty0, 2.5); ox.fill();
+
+  const by = T.tezgahDeck[0][1] + 4;
+  ox.lineCap = 'round';
+  ox.strokeStyle = 'rgba(0,0,0,.25)'; ox.lineWidth = 6.5;
+  ox.beginPath(); ox.moveTo(ex + 3, by + 2); ox.lineTo(ex + 3, by - 42); ox.arc(ex - 13, by - 42, 16, 0, Math.PI, true); ox.lineTo(ex - 29, by - 28); ox.stroke();
+  ox.strokeStyle = '#dfe5ec'; ox.lineWidth = 5;
+  ox.beginPath(); ox.moveTo(ex, by); ox.lineTo(ex, by - 43); ox.arc(ex - 15, by - 43, 15, 0, Math.PI, true); ox.lineTo(ex - 30, by - 29); ox.stroke();
+  ox.strokeStyle = '#ffffff'; ox.lineWidth = 1.6;
+  ox.beginPath(); ox.moveTo(ex - 1, by - 4); ox.lineTo(ex - 1, by - 43); ox.stroke();
+  ox.fillStyle = '#aeb7c2';
+  ox.beginPath(); ox.roundRect(ex - 6, by - 6, 12, 8, 2); ox.fill();
+  ox.restore();
+}
+
+// Mutfakta yan duvarın önüne taşan 3B tezgâh & alt dolap hacmi kontrolü
+function tezgahOnundeMi(T, px, py) {
+  if (!T.mutfakMi || !T.dolapOn || !T.tezgahDeck) return false;
+  const lx = px - YAN;
+  const [dx0, , dx1, dy1] = T.dolapOn;
+  if (lx < dx0 || lx > dx1 || py > dy1) return false;
+  const [[bx0, by0], [bx1, by1], [fx1, fy1], [fx0, fy0]] = T.tezgahDeck;
+  let yUst = by0;
+  if (lx < bx0) {
+    const f = (lx - fx0) / Math.max(1, bx0 - fx0);
+    yUst = fy0 + (by0 - fy0) * sik(f, 0, 1);
+  } else if (lx > bx1) {
+    const f = (lx - bx1) / Math.max(1, fx1 - bx1);
+    yUst = by1 + (fy1 - by1) * sik(f, 0, 1);
+  }
+  return py >= yUst;
+}
+
+// 1824 × 1152 Panoramik 3 Duvarlı Oda Kompozitörü (kabaMod = true ise saf kaba inşaat panoraması üretir)
+function odaPanoramaUret(projeK, odaK, kabaMod = false) {
+  const anahtar = projeK + ':' + odaK;
+  if (kabaMod && KABA_PANO[anahtar]) return KABA_PANO[anahtar];
+  if (!kabaMod && KOMPOZIT[anahtar]) return KOMPOZIT[anahtar];
+
+  const P = projeBul(projeK), T = odaTanimAl(projeK, odaK);
+  const an = odaAnaliz(T);
+  const yanSolV = yanDuvarVeriAl(P.yanSol);
+  const yanSagV = yanDuvarVeriAl(P.yanSag);
+  if (!an || !yanSolV || !yanSagV) return null;
+
+  const D = kabaMod ? bosOdaDurum() : veri[projeK].odalar[odaK];
+
+  let zData = null, zW = 0, zH = 0;
+  if (!kabaMod && D.zemin && D.zemin.dokuUrl) {
+    const zim = zeminDokuIm(D.zemin.dokuUrl, anahtar);
+    if (zim) {
+      zW = zim.naturalWidth; zH = zim.naturalHeight;
+      const zc = document.createElement('canvas'); zc.width = zW; zc.height = zH;
+      const zx = zc.getContext('2d'); zx.drawImage(zim, 0, 0);
+      zData = zx.getImageData(0, 0, zW, zH).data;
+    }
+  }
+
+  const outCv = document.createElement('canvas'); outCv.width = PW; outCv.height = IH;
+  const ox = outCv.getContext('2d');
+  const outImg = ox.createImageData(PW, IH);
+  const od = outImg.data, bd = an.bazData, mask = an.mask, lum = an.lum, isikS = an.isikYumusak, zemS = an.zeminYumusak;
+  const YS = yanSinirlar(T);
+
+  const duvOrtaVar = !!(D.duvar && !T.mutfakMi);
+  const [wr, wg, wb] = duvOrtaVar ? D.duvar.rgb : [242, 239, 232];
+  const duvSolVar = !!D.duvarSol;
+  const [slR, slG, slB] = duvSolVar ? D.duvarSol.rgb : [0, 0, 0];
+  const duvSagVar = !!D.duvarSag;
+  const [sgR, sgG, sgB] = duvSagVar ? D.duvarSag.rgb : [0, 0, 0];
+  const tavanBoyali = !T.tavanKorunur && (duvOrtaVar || duvSolVar || duvSagVar || !!D.mutfak);
+  const kapiVar = !!D.kapi;
+  const [kr, kg, kb] = kapiVar ? D.kapi.rgb : [0, 0, 0];
+
+  // 1A. MERKEZ BÖLGE (xL .. xR arası gerçek fotoğraf: Karşı Duvar + Pencereler + Kapı + Merkez Tavan/Zemin)
+  const xLInt = Math.round(YS.xL), xRInt = Math.round(YS.xR);
+  for (let y = 0; y < IH; y++) {
+    for (let x = xLInt; x < xRInt; x++) {
+      const lx = sik(x - YAN, 0, IW - 1), c = y * IW + lx, q = c * 4, oq = (y * PW + x) * 4, m = mask[c];
+      if (m === 1 && tavanBoyali) {
+        const sh = sik(.74 + .27 * (isikS[c] / (T.duvarMed * .92)), .52, 1.04);
+        const ince = (lum[c] - isikS[c]) * .08;
+        od[oq] = sik(Math.round(244 * sh + ince), 0, 255);
+        od[oq + 1] = sik(Math.round(242 * sh + ince), 0, 255);
+        od[oq + 2] = sik(Math.round(237 * sh + ince), 0, 255);
+        od[oq + 3] = 255;
+      } else if (m === 2 && duvOrtaVar) {
+        const oran = Math.max(.35, isikS[c] / T.duvarMed);
+        const sh = oran < 1 ? Math.pow(oran, .84) : 1 + (oran - 1) * .58;
+        const fark = lum[c] - isikS[c];
+        const doku = fark * (Math.abs(fark) > 20 ? .24 : .11);
+        const gunPar = Math.max(0, oran - 1.06) * 28;
+        od[oq] = sik(Math.round(wr * sh + gunPar + doku), 0, 255);
+        od[oq + 1] = sik(Math.round(wg * sh + gunPar + doku), 0, 255);
+        od[oq + 2] = sik(Math.round(wb * sh + gunPar + doku), 0, 255);
+        od[oq + 3] = 255;
+      } else if (m === 3 && kapiVar) {
+        const komsu = (lum[Math.max(0, c - 3)] + lum[Math.max(0, c - 1)] + lum[c] + lum[Math.min(IW * IH - 1, c + 1)] + lum[Math.min(IW * IH - 1, c + 3)]) / 5;
+        const pahMi = Math.abs(lum[c] - komsu) > 10;
+        const detay = pahMi ? lum[c] : (156 * .34 + komsu * .52 + lum[c] * .14);
+        const norm = detay / 156;
+        const sh = norm < 1 ? Math.pow(Math.max(.22, norm), .78) : 1 + (norm - 1) * .38;
+        const spec = Math.max(0, norm - 1.05) * 28;
+        od[oq] = sik(Math.round(kr * sh + spec), 0, 255);
+        od[oq + 1] = sik(Math.round(kg * sh + spec), 0, 255);
+        od[oq + 2] = sik(Math.round(kb * sh + spec), 0, 255);
+        od[oq + 3] = 255;
+      } else if (m === 4 && kapiVar) {
+        const metalGuc = sik((T.kolKutu[4] - lum[c]) / 18, 0, 1);
+        const mr = sik(Math.round(bd[q] * 1.28 + 18), 0, 255);
+        const mg = sik(Math.round(bd[q + 1] * 1.18 + 12), 0, 255);
+        const mb = sik(Math.round(bd[q + 2] * .88 + 4), 0, 255);
+        const norm = lum[c] / 156, sh = Math.pow(Math.max(.22, norm), .78);
+        od[oq] = Math.round(kr * sh * (1 - metalGuc) + mr * metalGuc);
+        od[oq + 1] = Math.round(kg * sh * (1 - metalGuc) + mg * metalGuc);
+        od[oq + 2] = Math.round(kb * sh * (1 - metalGuc) + mb * metalGuc);
+        od[oq + 3] = 255;
+      } else {
+        od[oq] = bd[q]; od[oq + 1] = bd[q + 1]; od[oq + 2] = bd[q + 2]; od[oq + 3] = 255;
+      }
+    }
+  }
+
+  // 1B. SOL DUVAR (0 .. xL) & SAĞ DUVAR (xR .. PW) 3B Perspektif Projektörü
+  const yanKanatCiz = (solMu) => {
+    const YV = solMu ? yanSolV : yanSagV, yData = YV.data, yw = YV.w, yh = YV.h;
+    const boyali = solMu ? duvSolVar : duvSagVar;
+    const [cr, cg, cb] = solMu ? [slR, slG, slB] : [sgR, sgG, sgB];
+    const [px0, py0, pw, ph] = solMu ? P.yanPrizSol : P.yanPrizSag;
+    const xBas = solMu ? 0 : xRInt, xBit = solMu ? xLInt : PW;
+    const xKoseLocal = solMu ? T.xBL : Math.min(IW - 1, T.xBR);
+    const koseIsik = sik(isikS[Math.round((YS.yTL + YS.yBL) * .5) * IW + xKoseLocal] / T.duvarMed, .72, 1.16);
+
+    for (let x = xBas; x < xBit; x++) {
+      const yUst = solMu ? YS.solUst(x) : YS.sagUst(x);
+      const yAlt = solMu ? YS.solAlt(x) : YS.sagAlt(x);
+      const dKose = solMu ? (xLInt - x) : (x - xRInt);
+      // Köşe birleşim ortam gölgesi (ambient occlusion)
+      const koseGol = .79 + .21 * Math.min(1, dKose / 42);
+      // Perspektif u koordinatı (köşeye yakın sıkışır, dışa doğru genişler)
+      const hamU = solMu ? (x / Math.max(1, xLInt)) : ((x - xRInt) / Math.max(1, PW - xRInt));
+      const uPersp = solMu ? Math.pow(hamU, 1.18) : (1 - Math.pow(1 - hamU, 1.18));
+      const sx = sik(Math.round(uPersp * (yw - 1)), 0, yw - 1);
+      const duvYuk = Math.max(1, yAlt - yUst);
+
+      for (let y = 0; y < IH; y++) {
+        const oq = (y * PW + x) * 4;
+        if (T.mutfakMi && tezgahOnundeMi(T, x, y)) {
+          const lxTez = sik(x - YAN, 0, IW - 1), tq = (y * IW + lxTez) * 4;
+          od[oq] = bd[tq]; od[oq + 1] = bd[tq + 1]; od[oq + 2] = bd[tq + 2]; od[oq + 3] = 255;
+          continue;
+        }
+        if (y < yUst) {
+          // Yan Kanat Tavanı
+          const ty = sik(Math.round((y / Math.max(1, yUst)) * (P.yanTavan - 1)), 0, P.yanTavan - 1);
+          const sq = (ty * yw + sx) * 4;
+          if (tavanBoyali) {
+            const l0 = (.299 * yData[sq] + .587 * yData[sq + 1] + .114 * yData[sq + 2]) / 145;
+            const sh = sik((.76 + .22 * l0) * (.86 + .14 * koseGol), .56, 1.03);
+            od[oq] = Math.round(244 * sh); od[oq + 1] = Math.round(242 * sh); od[oq + 2] = Math.round(237 * sh); od[oq + 3] = 255;
+          } else {
+            const sh = .86 + .14 * koseGol;
+            od[oq] = sik(Math.round(yData[sq] * sh), 0, 255);
+            od[oq + 1] = sik(Math.round(yData[sq + 1] * sh), 0, 255);
+            od[oq + 2] = sik(Math.round(yData[sq + 2] * sh), 0, 255);
+            od[oq + 3] = 255;
+          }
+        } else if (y <= yAlt) {
+          // Yan Duvar Gövdesi (Kaba Sıva veya Boyalı + Priz Korunur!)
+          const v = (y - yUst) / duvYuk;
+          const sy = sik(Math.round(P.yanTavan + v * (P.yanZemin - P.yanTavan)), P.yanTavan, P.yanZemin - 1);
+          const sq = (sy * yw + sx) * 4;
+          const prizMi = sx >= px0 && sx < px0 + pw && sy >= py0 && sy < py0 + ph;
+          if (!boyali || prizMi) {
+            const sh = (prizMi ? .96 : (.90 + .10 * koseIsik)) * (prizMi ? 1 : koseGol);
+            od[oq] = sik(Math.round(yData[sq] * sh), 0, 255);
+            od[oq + 1] = sik(Math.round(yData[sq + 1] * sh), 0, 255);
+            od[oq + 2] = sik(Math.round(yData[sq + 2] * sh), 0, 255);
+            od[oq + 3] = 255;
+          } else {
+            const hamL = (.299 * yData[sq] + .587 * yData[sq + 1] + .114 * yData[sq + 2]);
+            const doku = (hamL - 142) * .09;
+            const duseyIsik = (1.03 - .10 * v) * (.88 + .14 * koseIsik) * koseGol;
+            const tavanGol = .88 + .12 * Math.min(1, (y - yUst) / 18);
+            const sh = duseyIsik * tavanGol;
+            od[oq] = sik(Math.round(cr * sh + doku), 0, 255);
+            od[oq + 1] = sik(Math.round(cg * sh + doku), 0, 255);
+            od[oq + 2] = sik(Math.round(cb * sh + doku), 0, 255);
+            od[oq + 3] = 255;
+          }
+        } else {
+          // Yan Kanat Ham Şap Zemini (merkez şap zemin kenarıyla kesintisiz parlaklık ve ton geçişi!)
+          const fy = sik(Math.round(P.yanZemin + ((y - yAlt) / Math.max(1, IH - yAlt)) * (yh - 1 - P.yanZemin)), P.yanZemin, yh - 1);
+          const sq = (fy * yw + sx) * 4;
+          const dip = .84 + .16 * Math.min(1, (y - yAlt) / 20);
+          const yL = Math.max(40, .299 * yData[sq] + .587 * yData[sq + 1] + .114 * yData[sq + 2]);
+          const koseZemL = zemS[y * IW + xKoseLocal];
+          const tonUyum = sik(koseZemL / yL, .56, 1.24);
+          const uyumAgirlik = Math.max(.35, 1 - dKose / 220);
+          const carpan = dip * (1 + (tonUyum - 1) * uyumAgirlik);
+          let fr = yData[sq] * carpan, fg = yData[sq + 1] * carpan, fb = yData[sq + 2] * carpan;
+          if (dKose < 24) {
+            const kq = (y * IW + xKoseLocal) * 4, kf = 1 - dKose / 24;
+            fr = fr * (1 - kf * .78) + bd[kq] * (kf * .78);
+            fg = fg * (1 - kf * .78) + bd[kq + 1] * (kf * .78);
+            fb = fb * (1 - kf * .78) + bd[kq + 2] * (kf * .78);
+          }
+          od[oq] = sik(Math.round(fr), 0, 255);
+          od[oq + 1] = sik(Math.round(fg), 0, 255);
+          od[oq + 2] = sik(Math.round(fb), 0, 255);
+          od[oq + 3] = 255;
+        }
+      }
+    }
+  };
+  yanKanatCiz(true);
+  yanKanatCiz(false);
+
+  ox.putImageData(outImg, 0, 0);
+
+  // Mutfak karşı duvarı (Tam Fayans + Üst/Alt Dolap + Kuvars Tezgâh)
+  if (!kabaMod && T.mutfakMi && D.mutfak) {
+    mutfakBitmisCiz(ox, P, T, D, an);
+    if (zData) {
+      const mData2 = ox.getImageData(0, 0, PW, IH).data;
+      od.set(mData2);
+    }
+  }
+
+  // 2. AŞAMA: Tüm 1824px Panorama Boyunca Gerçek 3B Zemin Homografisi (Büyük Boy Yer Fayansı / Epoksi / Şilteli Parke)
+  if (!kabaMod && zData) {
+    const pVx = YAN + T.vx, vy = T.vy, yBack = T.yBack, pXBL = YAN + T.xBL, pXBR = YAN + T.xBR, zeminMed = T.zeminMed;
+    const invBack = 1 / (yBack - vy), invFront = 1 / (IH - vy), invSpan = invBack - invFront;
+    const epoksiMi = D.zemin.tip === 'epoksi';
+    const yerKaroMi = D.zemin.tip === 'yerfayans';
+    const yMinZem = Math.min(yBack - 1, Math.floor(YS.solAlt(xLInt)), Math.floor(YS.sagAlt(xRInt)));
+
+    for (let y = yMinZem; y < IH; y++) {
+      const dyCam = Math.max(12, y - vy);
+      const rayK = (yBack - vy) / dyCam;
+      const vTex = sik((invBack - 1 / dyCam) / invSpan, 0, .999);
+      const tyF = vTex * (zH - 1), ty0 = tyF | 0, ty1 = Math.min(zH - 1, ty0 + 1), fy = tyF - ty0;
+
+      for (let x = 0; x < PW; x++) {
+        let zeminPiksel = false, yDuvarDip = yBack;
+        if (x >= xLInt && x < xRInt) {
+          const lx = sik(x - YAN, 0, IW - 1);
+          zeminPiksel = mask[y * IW + lx] === 5;
+          yDuvarDip = yBack;
+        } else if (x < xLInt) {
+          yDuvarDip = YS.solAlt(x);
+          zeminPiksel = y > yDuvarDip;
+        } else {
+          yDuvarDip = YS.sagAlt(x);
+          zeminPiksel = y > yDuvarDip;
+        }
+        if (zeminPiksel && T.mutfakMi && tezgahOnundeMi(T, x, y)) zeminPiksel = false;
+        if (!zeminPiksel) continue;
+
+        const dyDuvar = Math.max(0, y - yDuvarDip);
+        const dipGolge = .82 + .18 * Math.min(1, dyDuvar / 22);
+
+        const xAtBack = pVx + (x - pVx) * rayK;
+        let uTex = (xAtBack - pXBL) / Math.max(1, pXBR - pXBL);
+        // Dikişsiz simetrik ayna tekrarı (0..1824 geniş açıda karo ve parkeler kesintisiz devam eder!)
+        uTex = uTex - Math.floor(uTex / 2) * 2;
+        if (uTex > 1) uTex = 2 - uTex;
+        uTex = sik(uTex, 0, .999);
+
+        const txF = uTex * (zW - 1), tx0 = txF | 0, tx1 = Math.min(zW - 1, tx0 + 1), fx = txF - tx0;
+        const i00 = (ty0 * zW + tx0) * 4, i10 = (ty0 * zW + tx1) * 4, i01 = (ty1 * zW + tx0) * 4, i11 = (ty1 * zW + tx1) * 4;
+        const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+
+        let zr = zData[i00] * w00 + zData[i10] * w10 + zData[i01] * w01 + zData[i11] * w11;
+        let zg = zData[i00 + 1] * w00 + zData[i10 + 1] * w10 + zData[i01 + 1] * w01 + zData[i11 + 1] * w11;
+        let zb = zData[i00 + 2] * w00 + zData[i10 + 2] * w10 + zData[i01 + 2] * w01 + zData[i11 + 2] * w11;
+
+        const lxSample = sik(x - YAN, 0, IW - 1);
+        const zIsik = sik(zemS[y * IW + lxSample] / zeminMed, .60, 1.24) * dipGolge;
+        const odIsik = epoksiMi ? (.78 + .26 * zIsik) : yerKaroMi ? (.72 + .33 * zIsik) : (.64 + .40 * zIsik);
+        zr *= odIsik; zg *= odIsik; zb *= odIsik;
+
+        if (epoksiMi || yerKaroMi) {
+          // Epokside tam ayna yansıması, sırlı büyük porselen yer karosunda hafif saten yansıma!
+          const yansGuc = epoksiMi ? 1 : .32;
+          const ry = Math.round(yDuvarDip - dyDuvar * 1.12);
+          if (ry >= 4 && ry < yDuvarDip) {
+            let rr = 0, rg = 0, rb = 0;
+            for (const dx2 of [-4, 0, 4]) {
+              const rx2 = sik(x + dx2, 0, PW - 1), rq = (ry * PW + rx2) * 4;
+              rr += od[rq]; rg += od[rq + 1]; rb += od[rq + 2];
+            }
+            rr /= 3; rg /= 3; rb /= 3;
+            const rParlak = (rr + rg + rb) / 765;
+            const fresnel = yansGuc * (.11 + .21 * Math.exp(-dyDuvar / 190)) * (rParlak > .82 ? 1.6 : 1);
+            zr = zr * (1 - fresnel * .55) + rr * fresnel * .75;
+            zg = zg * (1 - fresnel * .55) + rg * fresnel * .75;
+            zb = zb * (1 - fresnel * .55) + rb * fresnel * .75;
+          }
+        } else {
+          const par = Math.max(0, zIsik - 1.02) * 32;
+          zr += par; zg += par * .93; zb += par * .78;
+        }
+
+        const oq = (y * PW + x) * 4;
+        od[oq] = sik(Math.round(zr), 0, 255);
+        od[oq + 1] = sik(Math.round(zg), 0, 255);
+        od[oq + 2] = sik(Math.round(zb), 0, 255);
+      }
+    }
+    ox.putImageData(outImg, 0, 0);
+  }
+
+  // 3. AŞAMA: Boyanan veya Zemini Biten Duvarların Süpürgelik Profilleri (Sol + Karşı + Sağ)
+  if (!kabaMod) {
+    const supCiz = pts => {
+      if (!pts || pts.length < 2) return;
+      ox.save();
+      ox.lineCap = 'butt'; ox.lineJoin = 'round';
+      ox.strokeStyle = 'rgba(0,0,0,.26)'; ox.lineWidth = 5;
+      ox.beginPath(); pts.forEach(([px, py], i) => ox[i ? 'lineTo' : 'moveTo'](px, py + 1.5)); ox.stroke();
+      ox.strokeStyle = '#ece9e1'; ox.lineWidth = 10;
+      ox.beginPath(); pts.forEach(([px, py], i) => ox[i ? 'lineTo' : 'moveTo'](px, py - 5)); ox.stroke();
+      ox.strokeStyle = 'rgba(255,255,255,.78)'; ox.lineWidth = 1.5;
+      ox.beginPath(); pts.forEach(([px, py], i) => ox[i ? 'lineTo' : 'moveTo'](px, py - 10)); ox.stroke();
+      ox.restore();
+    };
+    if (duvOrtaVar || zData || D.mutfak) {
+      for (const seg of (T.supurgelik || [])) supCiz(seg.map(([px, py]) => [YAN + px, py]));
+    }
+    if (duvSolVar || zData) {
+      const xSolBit = (T.mutfakMi && T.dolapOn && T.dolapOn[0] <= T.xBL + 6) ? Math.min(xLInt, YAN + T.dolapOn[0]) : xLInt;
+      const solPts = [];
+      for (let k = 0; k <= 12; k++) { const xx = (xSolBit * k) / 12; solPts.push([xx, YS.solAlt(xx)]); }
+      supCiz(solPts);
+    }
+    if (duvSagVar || zData) {
+      const xSagBas = (T.mutfakMi && T.dolapOn && T.dolapOn[2] >= T.xBR - 6) ? Math.max(xRInt, YAN + T.dolapOn[2]) : xRInt;
+      const sagPts = [];
+      for (let k = 0; k <= 12; k++) { const xx = xSagBas + ((PW - xSagBas) * k) / 12; sagPts.push([xx, YS.sagAlt(xx)]); }
+      supCiz(sagPts);
+    }
+  }
+
+  // Köşe derinlik çizgileri (3 duvar arasındaki 90° mimari köşe kırılımını netleştirir)
+  ox.save();
+  for (const [kx, y0, y1] of [[YS.xL, YS.yTL, YS.yBL], [YS.xR, YS.yTR, YS.yBR]]) {
+    const kg = ox.createLinearGradient(kx - 14, 0, kx + 14, 0);
+    kg.addColorStop(0, 'rgba(0,0,0,0)');
+    kg.addColorStop(.5, 'rgba(0,0,0,.16)');
+    kg.addColorStop(1, 'rgba(0,0,0,0)');
+    ox.fillStyle = kg;
+    ox.fillRect(kx - 14, y0, 28, y1 - y0);
+  }
+  ox.restore();
+
+  if (kabaMod) return (KABA_PANO[anahtar] = outCv);
+  return (KOMPOZIT[anahtar] = outCv);
+}
+
+// İlerleme hesapları
+const odaDuvarHedef = ok => ok === 'mutfak' ? 2 : 3;
+const odaDuvarSay = (pk, ok) => {
+  const d = veri[pk].odalar[ok];
+  return (d.duvarSol ? 1 : 0) + (d.duvarSag ? 1 : 0) + (ok === 'mutfak' ? 0 : (d.duvar ? 1 : 0));
+};
+const odaOrtaTamam = (pk, ok) => {
+  const d = veri[pk].odalar[ok];
+  return ok === 'mutfak' ? !!d.mutfak : !!d.kapi;
+};
+const odaSay = (pk, ok) => {
+  const d = veri[pk].odalar[ok];
+  return odaDuvarSay(pk, ok) + (odaOrtaTamam(pk, ok) ? 1 : 0) + (d.zemin ? 1 : 0);
+};
+const projeSay = pk => ODA_SIRA.reduce((t, ok) => t + odaSay(pk, ok), 0);
+const projeKalite = pk => {
+  let top = 0, n = 0;
+  for (const ok of ODA_SIRA) {
+    const d = veri[pk].odalar[ok];
+    const anahtarlar = ok === 'mutfak' ? ['duvarSol', 'duvarSag', 'mutfak', 'zemin'] : ['duvar', 'duvarSol', 'duvarSag', 'kapi', 'zemin'];
+    for (const k of anahtarlar) if (d[k]) { top += d[k].yildiz || 3; n++; }
+  }
+  return n ? top / (n * 3) : 1;
+};
+const tahminiSatis = pk => {
+  const P = projeBul(pk);
+  const k = projeKalite(pk);
+  return Math.round((P.tabanSatis + (P.tavanSatis - P.tabanSatis) * k) / 500) * 500;
+};
+const odaBasknRenkNo = od => {
+  for (const k of ['duvar', 'duvarSol', 'duvarSag']) if (od[k] && typeof od[k].renkNo === 'number') return od[k].renkNo;
+  return -1;
+};
+
+const VITRIN_AN = 'tazyik:kaba:vitrin_v1';
+const ODA_IKON = {
+  salon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-2a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v2"/><path d="M2 13h20v4H2z"/><path d="M5 17v3M19 17v3"/></svg>',
+  mutfak: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 19v-7a4 4 0 0 1 8 0v1"/><path d="M3 19h18"/><rect x="15" y="4" width="6" height="6" rx="1"/></svg>',
+  yatak: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-7h18v7"/><path d="M3 14h18"/><path d="M6 11V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3"/></svg>',
+  antre: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V9a7 7 0 0 1 14 0v12"/><path d="M3 21h18"/><circle cx="15" cy="14" r="1"/></svg>'
+};
+const kisaPara = n => n >= 1000 ? Math.round(n / 1000) + 'B ₺' : (n + ' ₺');
+
+// Arayüz İskeleti
+function arayuzKur() {
+  if (kokEl) return;
+  const st = document.createElement('style');
+  st.textContent = `
+    #dukkan { position:fixed !important; z-index:18 !important; border-radius:0 !important; }
+    #dukkan .kart { max-width:430px; }
+    #kabaKok { position:fixed; inset:0; z-index:9; display:none; flex-direction:column; background:#231b15; color:#fffaf0; font-family:-apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif; overflow:hidden; -webkit-user-select:none; user-select:none; }
+    #kbArka { position:absolute; inset:0; background:radial-gradient(125% 58% at 50% 0%, #3d4c70 0%, #2b3248 44%, #211913 100%); pointer-events:none; }
+    #kbArka::after { content:""; position:absolute; inset:0; background-image:linear-gradient(rgba(255,245,220,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,245,220,.035) 1px,transparent 1px); background-size:26px 26px; pointer-events:none; }
+    .kbUst { position:relative; z-index:4; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:calc(8px + env(safe-area-inset-top)) 10px 6px; max-width:480px; width:100%; margin:0 auto; box-sizing:border-box; }
+    .kbUstHap { height:35px; padding:0 12px; border-radius:18px; background:#fffaf0; color:#3a2a1c; font-size:12.5px; font-weight:800; box-shadow:0 3px 0 #bfb095, 0 5px 12px rgba(0,0,0,.26), inset 0 0 0 1.5px #3a2a1c; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+    .kbUstHap:active { transform:translateY(1.5px); }
+    .kbUstHap.sari { background:linear-gradient(180deg,#ffd84d,#f5b700); box-shadow:0 3px 0 #9c6e00, 0 5px 12px rgba(0,0,0,.28), inset 0 0 0 1.5px #3a2a1c; }
+    .kbUstOrta { flex:1; min-width:0; text-align:center; line-height:1.15; }
+    .kbUstOrta b { display:block; font-size:14.5px; font-weight:900; color:#fffaf0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 3px rgba(0,0,0,.45); }
+    .kbUstOrta small { display:block; font-size:10.8px; font-weight:700; color:#ffd666; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+    /* Üst Mod Seçici (Müşteri Binaları | Yap-Sat İnşaat) */
+    .kbModBar { display:flex; gap:4px; background:#1e1610; padding:4px; border-radius:14px; margin-bottom:9px; box-shadow:0 6px 16px rgba(0,0,0,.32), inset 0 0 0 1.5px rgba(255,224,166,.16); }
+    .kbModBtn { flex:1; min-width:0; height:36px; border-radius:10px; background:transparent; color:#dccbb2; font-size:12.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; }
+    .kbModBtn svg { width:15px; height:15px; stroke:currentColor; fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+    .kbModBtn.aktif { background:linear-gradient(180deg,#ffd84d,#f5b700); color:#241911; font-weight:900; box-shadow:0 2px 6px rgba(0,0,0,.35); }
+    #kbMerkez { position:relative; z-index:2; flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding:2px 10px calc(26px + env(safe-area-inset-bottom)); max-width:460px; width:100%; margin:0 auto; box-sizing:border-box; }
+    #kbMerkez .serD { margin-bottom:8px; box-shadow:0 6px 16px rgba(0,0,0,.28), inset 0 0 0 1.5px rgba(255,230,185,.14); }
+    /* Müteahhitlik Portföy Vitrin Kartı */
+    .kbPortfoyHero { position:relative; overflow:hidden; background:linear-gradient(135deg,#261b12 0%,#3c2b1d 55%,#221810 100%); color:#fffaf0; border-radius:18px; padding:11px; margin-bottom:12px; box-shadow:0 0 0 2px #1c130d, 0 0 0 3.5px #ffc61a, 0 10px 24px rgba(0,0,0,.38); }
+    .kbHeroUst { display:flex; align-items:center; gap:10px; }
+    .kbHeroGorsel { position:relative; flex:none; width:86px; height:64px; border-radius:11px; background:#3a2a1c 50% 45%/cover no-repeat; box-shadow:inset 0 0 0 1.8px rgba(255,245,220,.38), 0 4px 10px rgba(0,0,0,.35); }
+    .kbHeroTarik { position:absolute; right:-5px; bottom:-5px; width:28px; height:28px; border-radius:50%; object-fit:cover; object-position:50% 12%; background:#ffc61a; box-shadow:0 0 0 2px #241911; }
+    .kbHeroMetin { flex:1; min-width:0; }
+    .kbHeroMetin span { display:block; font-size:9.5px; font-weight:900; color:#ffc61a; letter-spacing:.5px; }
+    .kbHeroMetin b { display:block; font-size:16px; font-weight:900; line-height:1.18; margin:1px 0 2px; }
+    .kbHeroMetin small { display:block; font-size:11.3px; color:#e5d3b6; line-height:1.28; }
+    .kbHeroNasil { flex:none; height:32px; padding:0 10px; border-radius:10px; background:rgba(255,250,240,.14); color:#fffaf0; font-size:11.5px; font-weight:800; box-shadow:inset 0 0 0 1.4px rgba(255,250,240,.28); }
+    .kbHeroKpi { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:10px; padding-top:9px; border-top:1px solid rgba(255,235,195,.14); }
+    .kbHeroKpi > div { background:rgba(18,12,8,.42); border-radius:10px; padding:5px 6px; text-align:center; box-shadow:inset 0 0 0 1px rgba(255,230,180,.1); }
+    .kbHeroKpi small { display:block; font-size:9.5px; font-weight:700; color:#cbb89b; letter-spacing:.2px; }
+    .kbHeroKpi b { display:block; font-size:12.5px; font-weight:900; color:#fffaf0; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kbHeroKpi b.kar { color:#6ee798; }
+    /* Profesyonel Gayrimenkul / Şantiye Kartları */
+    .kbKart { background:#fffaf0; color:#3a2a1c; border-radius:20px; padding:12px; margin-bottom:13px; box-shadow:0 12px 28px rgba(0,0,0,.32), 0 0 0 2px #2b1f15, inset 0 0 0 2px #e6d9c1; }
+    .kbKart.aktif { box-shadow:0 14px 30px rgba(0,0,0,.4), 0 0 0 2.5px #241911, 0 0 0 5px #ffc61a; }
+    .kbKartBaslik { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+    .kbProjeNo { flex:none; width:30px; height:30px; border-radius:9px; background:#3a2a1c; color:#ffc61a; font-size:12.5px; font-weight:900; display:flex; align-items:center; justify-content:center; box-shadow:inset 0 0 0 1.5px rgba(255,198,26,.45); }
+    .kbKartAd { flex:1; min-width:0; }
+    .kbKartAd b { display:block; font-size:16.5px; font-weight:900; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kbKartAd small { display:block; font-size:11px; font-weight:700; color:#7a6750; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kbDamga { flex:none; padding:4px 9px; border-radius:999px; font-size:10.5px; font-weight:900; letter-spacing:.25px; background:#efe3cc; color:#4f3e2b; box-shadow:inset 0 0 0 1.5px #d7c7aa; }
+    .kbDamga.sari { background:#ffc61a; color:#241911; box-shadow:inset 0 0 0 1.5px #3a2a1c; }
+    .kbDamga.yesil { background:#2a8c4a; color:#fffaf0; box-shadow:inset 0 0 0 1.5px #17542b; }
+    /* Etkileşimli ÖNCE / SONRA Mimari Karşılaştırma Kaydırıcısı */
+    .kbKapak { position:relative; border-radius:14px; overflow:hidden; aspect-ratio:16/9.4; background:#2d241d; margin-bottom:9px; box-shadow:0 4px 12px rgba(0,0,0,.2), inset 0 0 0 1.5px rgba(58,42,28,.24); touch-action:pan-y; cursor:ew-resize; --s:50%; }
+    .kbKapak img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 36%; pointer-events:none; }
+    .kbKapak .kbOnceKat { clip-path:inset(0 calc(100% - var(--s)) 0 0); -webkit-clip-path:inset(0 calc(100% - var(--s)) 0 0); }
+    .kbAyirici { position:absolute; top:0; bottom:0; left:var(--s); width:2.5px; margin-left:-1.25px; background:#ffc61a; box-shadow:0 0 8px rgba(0,0,0,.65); pointer-events:none; z-index:2; }
+    .kbAyiriciTut { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:30px; height:30px; border-radius:50%; background:#ffc61a; color:#241911; font-size:10px; font-weight:900; display:flex; align-items:center; justify-content:center; letter-spacing:-1px; box-shadow:0 3px 10px rgba(0,0,0,.5), 0 0 0 2px #241911; }
+    .kbKapakEtiket { position:absolute; bottom:7px; z-index:3; padding:2.5px 7px; border-radius:7px; font-size:9.5px; font-weight:900; letter-spacing:.3px; pointer-events:none; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+    .kbKapakEtiket.sol { left:7px; background:rgba(32,25,19,.84); color:#f2e6d2; }
+    .kbKapakEtiket.sag { right:7px; background:rgba(28,108,54,.88); color:#fffaf0; }
+    /* 3 Sütunlu Ekspertiz & Kâr Fişi */
+    .kbFinans { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; margin-bottom:8px; }
+    .kbFinKutu { background:#f4ecdc; border-radius:11px; padding:6px 6px; text-align:center; box-shadow:inset 0 0 0 1.2px #e0d3ba; }
+    .kbFinKutu.karKutu { background:#e7f4ea; box-shadow:inset 0 0 0 1.4px #a6d7b3; }
+    .kbFinKutu small { display:block; font-size:9.5px; font-weight:800; color:#7a6850; letter-spacing:.2px; }
+    .kbFinKutu.karKutu small { color:#256d3b; }
+    .kbFinKutu b { display:block; font-size:12px; font-weight:900; color:#3a2a1c; margin-top:1.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .kbFinKutu.karKutu b { color:#1c7a39; font-size:12.5px; }
+    /* 4 Odalı Kat Planı Kısayol Kartları */
+    .kbOdaChipler { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin:7px 0 8px; }
+    .kbOdaChip { background:#f3ead9; border-radius:11px; padding:6px 4px 5px; text-align:center; font-size:11px; font-weight:800; color:#4f3e2c; box-shadow:inset 0 0 0 1.3px #ded0b6; display:flex; flex-direction:column; align-items:center; gap:2px; }
+    button.kbOdaChip:active { transform:translateY(1px); background:#eadcc2; }
+    .kbOdaChip.tam { background:#e4f2e7; color:#1e6b35; box-shadow:inset 0 0 0 1.6px #7ec492; }
+    .kbOdaChipTop { display:flex; align-items:center; gap:3px; font-size:11px; font-weight:800; }
+    .kbOdaChip small { display:block; font-size:9.8px; font-weight:700; opacity:.84; }
+    .kbMiniBar { width:84%; height:3.5px; border-radius:2px; background:rgba(58,42,28,.12); overflow:hidden; margin-top:1px; }
+    .kbMiniBar > i { display:block; height:100%; background:#f0ad00; border-radius:2px; }
+    .kbOdaChip.tam .kbMiniBar > i { background:#2a8c4a; }
+    .kbBar { height:8px; border-radius:5px; background:#e6dbc5; overflow:hidden; margin:5px 0 10px; box-shadow:inset 0 1px 2px rgba(0,0,0,.12); }
+    .kbBar > div { height:100%; background:linear-gradient(90deg,#f7b500,#35a258); border-radius:5px; transition:width .35s; }
+    .kbBar.sermaye > div { background:linear-gradient(90deg,#e09800,#ffc61a); }
+    .kbBtn { width:100%; height:45px; border-radius:13px; background:linear-gradient(180deg,#ffd84d,#f5b700); color:#241911; font-size:14.5px; font-weight:900; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 4px 0 #a37400, inset 0 1px 0 #fff3b0, inset 0 0 0 1.5px #3a2a1c; }
+    .kbBtn:active:not(:disabled) { transform:translateY(2px); box-shadow:0 2px 0 #a37400, inset 0 0 0 1.5px #3a2a1c; }
+    .kbBtn:disabled { background:#e5dac3; color:#8a7a64; box-shadow:inset 0 0 0 1.5px #cfc1a5; }
+    .kbBtn.ikinci { background:#efe4cd; color:#3a2a1c; box-shadow:0 3px 0 #c5b494, inset 0 0 0 1.5px #cbb99a; }
+    .kbBtn.satis { background:linear-gradient(180deg,#39a85d,#247d40); color:#fffaf0; box-shadow:0 4px 0 #154d26, inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1.5px #134221; }
+    /* Gezilebilir 3 Duvarlı Panoramik Oda Sahnesi & Şantiye Konsolu */
+    #kbOdaGorunum { position:relative; z-index:2; display:none; flex:1; min-height:0; flex-direction:column; max-width:480px; width:100%; margin:0 auto; }
+    #kbOdaSahne { position:relative; flex:1; min-height:0; overflow:hidden; touch-action:none; background:#1c1713; border-radius:16px 16px 0 0; box-shadow:0 -4px 20px rgba(0,0,0,.4), inset 0 0 0 1.5px rgba(255,235,195,.16); }
+    #kbOdaCv { display:block; width:100%; height:100%; }
+    #kbYonBar { position:absolute; left:50%; top:9px; transform:translateX(-50%); z-index:4; display:flex; gap:3px; padding:3px; border-radius:18px; background:rgba(30,22,16,.84); box-shadow:0 4px 14px rgba(0,0,0,.38), inset 0 0 0 1.2px rgba(255,240,205,.22); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); max-width:calc(100% - 16px); }
+    .kbYonHap { height:28px; padding:0 10px; border-radius:14px; background:transparent; color:#eadbc3; font-size:11.3px; font-weight:800; display:flex; align-items:center; gap:4px; white-space:nowrap; }
+    .kbYonHap.aktif { background:#ffc61a; color:#241911; font-weight:900; box-shadow:0 2px 6px rgba(0,0,0,.32); }
+    .kbYonHap i { font-style:normal; color:#7be39b; font-weight:900; }
+    .kbYonHap.aktif i { color:#17612c; }
+    #kbNoktalar { position:absolute; inset:0; pointer-events:none; }
+    .kbPin { position:absolute; transform:translate(-50%,-50%); pointer-events:auto; display:flex; flex-direction:column; align-items:center; gap:4px; transition:opacity .2s, transform .2s; }
+    .kbPinBtn { display:flex; align-items:center; gap:6px; padding:6px 11px 6px 8px; border-radius:999px; background:rgba(34,25,18,.9); color:#fffaf0; font-size:11.5px; font-weight:800; box-shadow:0 6px 16px rgba(0,0,0,.44), 0 0 0 2px #ffc61a; white-space:nowrap; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+    .kbPinBtn .kbPinRenk { width:14px; height:14px; border-radius:50%; flex:none; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7); }
+    .kbPinBtn.bitti { background:rgba(255,250,240,.94); color:#1f5e32; box-shadow:0 5px 14px rgba(0,0,0,.32), 0 0 0 2px #2f8a4a; }
+    .kbPinGec { display:flex; align-items:center; gap:4px; padding:4px 10px; border-radius:999px; background:linear-gradient(180deg,#ffd84d,#f5b700); color:#241911; font-size:10.8px; font-weight:900; box-shadow:0 4px 10px rgba(0,0,0,.38), 0 0 0 1.6px #241911; white-space:nowrap; }
+    #kbOdaAlt { position:relative; z-index:4; background:linear-gradient(180deg,#33271e 0%,#241b14 100%); padding:8px 9px calc(11px + env(safe-area-inset-bottom)); box-shadow:0 -6px 24px rgba(0,0,0,.48), inset 0 1.5px 0 rgba(255,214,130,.24); width:100%; box-sizing:border-box; }
+    .kbSekmeler { display:flex; gap:5px; margin-bottom:7px; }
+    .kbSekme { flex:1; min-width:0; height:36px; border-radius:11px; background:#43352a; color:#eadcc7; font-size:11.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:4px; padding:0 5px; box-shadow:inset 0 1px 0 rgba(255,255,255,.08); }
+    .kbSekme.sec { background:linear-gradient(180deg,#ffd84d,#f5b700); color:#241911; font-weight:900; box-shadow:0 2px 0 #9c6e00; }
+    .kbSekme.odaTam:not(.sec) { background:#2d4a36; color:#c8f2d4; box-shadow:inset 0 0 0 1.2px #4e9965; }
+    .kbSekme i { font-style:normal; font-size:9.8px; padding:1px 4.5px; border-radius:6px; background:rgba(0,0,0,.22); }
+    .kbSekme.sec i { background:rgba(36,25,17,.16); }
+    .kbIslerBar { display:flex; gap:6px; }
+    .kbIsBtn { flex:1; min-width:0; height:52px; border-radius:13px; background:#fffaf0; color:#3a2a1c; padding:0 7px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; line-height:1.15; box-shadow:0 3px 0 #bfa988, inset 0 0 0 1.8px #dfd1b7; }
+    .kbIsBtn:active { transform:translateY(1.5px); }
+    .kbIsBtn.tam { background:#e6f4e9; color:#1c6632; box-shadow:0 3px 0 #7ab88b, inset 0 0 0 1.8px #86c998; }
+    .kbIsBtn b { display:flex; align-items:center; gap:4px; font-size:12px; font-weight:900; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+    .kbIsBtn small { display:flex; align-items:center; gap:4px; font-size:10.3px; color:#6b5a45; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+    .kbIsBtn.tam small { color:#23783c; }
+    .kbSw { width:9px; height:9px; border-radius:50%; flex:none; box-shadow:inset 0 0 0 1px rgba(0,0,0,.28); }
+    .kbAraclar { position:absolute; right:9px; bottom:9px; z-index:3; display:flex; gap:6px; }
+    .kbMiniBtn { height:33px; padding:0 11px; border-radius:17px; background:rgba(34,25,18,.88); color:#fffaf0; font-size:11.3px; font-weight:800; display:flex; align-items:center; gap:5px; box-shadow:0 4px 12px rgba(0,0,0,.38), inset 0 0 0 1.3px rgba(255,240,205,.3); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+    .kbMiniBtn.aktif { background:#ffc61a; color:#241911; font-weight:900; }
+    #kbModal { position:fixed; inset:0; z-index:16; display:none; align-items:center; justify-content:center; background:rgba(16,12,8,.76); padding:14px; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+    #kbModal .kart { width:100%; max-width:380px; max-height:92vh; overflow-y:auto; background:#fffaf0; color:#3a2a1c; border-radius:22px; padding:17px 15px 15px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,.55), 0 0 0 2.5px #241911, 0 0 0 5px #ffc61a; }
+    /* İlk Ziyaret Tam Ekran Vitrin Tanıtım Kartı (#boyaTanit Diliyle Birebir Uyumlu) */
+    #kbVitrinPerde { position:fixed; inset:0; z-index:45; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(10,10,14,.84); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); animation:kbVitIn .28s ease-out; font-family:-apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif; }
+    @keyframes kbVitIn { from { opacity:0; transform:scale(.96); } to { opacity:1; transform:none; } }
+    #kbVitrinPerde .kvKart { width:100%; max-width:366px; background:#fffaf0; color:#3a2a1c; border-radius:24px; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.58), 0 0 0 2.5px #241911, 0 0 0 5.5px #ffc61a; }
+    #kbVitrinPerde .kvGor { position:relative; aspect-ratio:4/3; background:#2d241d center/cover no-repeat; }
+    #kbVitrinPerde .kvGor::after { content:""; position:absolute; top:0; bottom:0; left:50%; width:2.5px; margin-left:-1.25px; background:#ffc61a; box-shadow:0 0 10px rgba(0,0,0,.6); }
+    #kbVitrinPerde .kvRozet { position:absolute; left:12px; top:12px; z-index:2; background:#ffc61a; color:#241911; font-size:12px; font-weight:900; padding:5px 11px; border-radius:999px; box-shadow:0 3px 10px rgba(0,0,0,.4), 0 0 0 2px #241911; }
+    #kbVitrinPerde .kvAltEt { position:absolute; bottom:9px; z-index:2; padding:3px 8px; border-radius:8px; font-size:10px; font-weight:900; letter-spacing:.3px; color:#fffaf0; }
+    #kbVitrinPerde .kvAltEt.sol { left:10px; background:rgba(28,22,18,.86); }
+    #kbVitrinPerde .kvAltEt.sag { right:10px; background:rgba(28,108,54,.9); }
+    #kbVitrinPerde .kvGovde { padding:15px 17px 16px; text-align:center; }
+    #kbVitrinPerde h3 { margin:0 0 5px; font-size:22px; font-weight:900; color:#241911; }
+    #kbVitrinPerde p { margin:0 0 10px; font-size:13.5px; line-height:1.38; font-weight:600; color:#5a4936; }
+    #kbVitrinPerde .kvMaddeler { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:13px; }
+    #kbVitrinPerde .kvMaddeler div { background:#f3ead9; border-radius:11px; padding:7px 5px; font-size:10.8px; font-weight:800; color:#3a2a1c; line-height:1.22; box-shadow:inset 0 0 0 1.3px #dfd1b6; }
+    #kbVitrinPerde .kvMaddeler b { display:block; font-size:14px; margin-bottom:2px; color:#b37700; }
+  `;
+  document.head.appendChild(st);
+
+  kokEl = document.createElement('div');
+  kokEl.id = 'kabaKok';
+  kokEl.innerHTML = `
+    <div id="kbArka"></div>
+    <div class="kbUst">
+      <button type="button" class="kbUstHap" id="kbUstGeri">‹ Binalar</button>
+      <div class="kbUstOrta"><b id="kbUstBaslik">Kaba İnşaat · Yap-Sat</b><small id="kbUstAltBaslik">Gayrimenkul & Şantiye Portföyü</small></div>
+      <button type="button" class="kbUstHap" id="kbUstSag">? Rehber</button>
+    </div>
+    <div id="kbMerkez"></div>
+    <div id="kbOdaGorunum">
+      <div id="kbOdaSahne">
+        <canvas id="kbOdaCv"></canvas>
+        <div id="kbYonBar"></div>
+        <div id="kbNoktalar"></div>
+        <div class="kbAraclar">
+          <button type="button" class="kbMiniBtn" id="kbKiyasBtn">Basılı Tut: Kaba Hâli</button>
+          <button type="button" class="kbMiniBtn" id="kbFotoBtn">${IKON.foto}<span>Tam Görünüm</span></button>
+        </div>
+      </div>
+      <div id="kbOdaAlt">
+        <div class="kbSekmeler" id="kbOdaSekmeler"></div>
+        <div class="kbIslerBar" id="kbIslerBar"></div>
+      </div>
+    </div>
+    <div id="kbModal"></div>
+  `;
+  document.body.appendChild(kokEl);
+
+  odaCv = document.getElementById('kbOdaCv');
+  odaGx = odaCv.getContext('2d');
+
+  document.getElementById('kbUstGeri').onclick = () => {
+    B?.sesAc();
+    if (gorunum === 'oda') merkezAc();
+    else kapatVeApartmanaDon();
+  };
+  document.getElementById('kbUstSag').onclick = () => {
+    B?.sesAc();
+    if (gorunum === 'oda' && B?.dukkan) B.dukkan();
+    else rehberModalAc();
+  };
+
+  const kiyasB = document.getElementById('kbKiyasBtn');
+  const kiyasSet = v => e => { if (e) e.preventDefault(); kabaGoster = v; kiyasB.classList.toggle('aktif', v); cizOda(); };
+  kiyasB.addEventListener('pointerdown', kiyasSet(true));
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) kiyasB.addEventListener(ev, kiyasSet(false));
+
+  const fotoB = document.getElementById('kbFotoBtn');
+  fotoB.onclick = () => {
+    B?.sesAc();
+    fotoMod = !fotoMod;
+    fotoB.classList.toggle('aktif', fotoMod);
+    fotoB.innerHTML = fotoMod ? '✕ Etiketleri Aç' : `${IKON.foto}<span>Tam Görünüm</span>`;
+    document.getElementById('kbNoktalar').style.opacity = fotoMod ? '0' : '1';
+    document.getElementById('kbNoktalar').style.pointerEvents = fotoMod ? 'none' : '';
+    document.getElementById('kbYonBar').style.display = fotoMod ? 'none' : 'flex';
+  };
+
+  odaCv.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    B?.sesAc();
+    try { odaCv.setPointerCapture(e.pointerId); } catch (_) {}
+    surukle = { id: e.pointerId, x: e.clientX, y: e.clientY, iz: 0 };
+    hedefPan = null;
+    panVx = panVy = 0;
+  });
+  odaCv.addEventListener('pointermove', e => {
+    if (!surukle || surukle.id !== e.pointerId) return;
+    const dx = e.clientX - surukle.x, dy = e.clientY - surukle.y;
+    surukle.x = e.clientX; surukle.y = e.clientY;
+    surukle.iz += Math.hypot(dx, dy);
+    const r = odaCv.getBoundingClientRect();
+    const hizK = 2.05 / Math.max(240, r.width);
+    panX = sik(panX - dx * hizK, -1, 1);
+    panY = sik(panY - dy * hizK * .8, -1, 1);
+    panVx = -dx * hizK * .42;
+    panVy = -dy * hizK * .32;
+    yonBarVurgula();
+    cizOda();
+  });
+  const birak = e => { if (surukle && surukle.id === e.pointerId) surukle = null; };
+  odaCv.addEventListener('pointerup', birak);
+  odaCv.addEventListener('pointercancel', birak);
+  addEventListener('resize', () => { if (gorunum === 'oda') cizOda(); });
+}
+
+function ustGuncelle() {
+  if (!kokEl) return;
+  const sag = document.getElementById('kbUstSag');
+  const altB = document.getElementById('kbUstAltBaslik');
+  if (gorunum === 'merkez') {
+    document.getElementById('kbUstGeri').textContent = '‹ Binalar';
+    document.getElementById('kbUstBaslik').textContent = 'Kaba İnşaat · Yap-Sat';
+    if (altB) altB.textContent = 'Müteahhitlik & Dekorasyon Portföyü';
+    sag.textContent = '? Rehber';
+    sag.className = 'kbUstHap';
+  } else {
+    const P = projeBul(aktifProjeK), T = odaTanimAl(aktifProjeK, aktifOdaK);
+    const biten = projeSay(aktifProjeK), yuzde = Math.round((biten / TOPLAM_IS) * 100);
+    const tahmini = tahminiSatis(aktifProjeK);
+    document.getElementById('kbUstGeri').textContent = '‹ Portföy';
+    document.getElementById('kbUstBaslik').textContent = `${P.ad} · ${T.kisa}`;
+    if (altB) altB.textContent = `%${yuzde} Tamam (${biten}/${TOPLAM_IS}) · Ekspertiz ${B ? B.para(tahmini) : ''}`;
+    sag.textContent = B ? B.para(B.DUKKAN.para()) : 'Dükkân';
+    sag.className = 'kbUstHap sari';
+  }
+}
+
+function seritYenile() {
+  if (!kokEl || !B) return;
+  ustGuncelle();
+  if (gorunum === 'merkez' && document.getElementById('kbSeritDuk') && B.serit) {
+    B.serit('kbSeritDuk');
+    document.getElementById('kbSeritDuk').style.display = 'flex';
+  }
+}
+
+// İLK GİRİŞ DİKKAT ÇEKİCİ VİTRİN TANITIM KARTI (Kullanıcının Yeni Modu Kaçırmasını %100 Engeller)
+function vitrinKontrol(hemenAcCb) {
+  let gordu = false;
+  try { gordu = !!localStorage.getItem(VITRIN_AN); } catch (_) { gordu = true; }
+  if (gordu || document.getElementById('kbVitrinPerde')) return false;
+  for (const pid of ['anketP', 'paraP', 'haberP']) {
+    const p = document.getElementById(pid);
+    if (p && p.style.display === 'flex') return false;
+  }
+  try { localStorage.setItem(VITRIN_AN, '1'); } catch (_) {}
+
+  const perde = document.createElement('div');
+  perde.id = 'kbVitrinPerde';
+  perde.innerHTML = `
+    <div class="kvKart" role="dialog" aria-modal="true">
+      <div class="kvGor" style="background-image:url(g/kb-tanit-kart.jpg)">
+        <span class="kvRozet">★ YENİ MOD · YAP-SAT</span>
+        <span class="kvAltEt sol">ÖNCE: KABA İNŞAAT</span>
+        <span class="kvAltEt sag">SONRA: ANAHTAR TESLİM</span>
+      </div>
+      <div class="kvGovde">
+        <h3>Kaba İnşaat · Yap-Sat</h3>
+        <p>Kendi daireni kabadan al; 3 duvarını boya, ıslak hacim mutfağını ve zeminini döşe, yüksek kârla sat!</p>
+        <div class="kvMaddeler">
+          <div><b>360° Oda</b>3 duvarı boya, içinde gez</div>
+          <div><b>Tam Fayans</b>Gerçekçi mutfak & 60×60 karo</div>
+          <div><b>+760B ₺</b>Satıp lüks villaya yüksel</div>
+        </div>
+        <button type="button" class="kbBtn" id="kvBaslaBtn" style="margin-bottom:6px">Ücretsiz Örnek Daireyi Gör ›</button>
+        <button type="button" class="kbBtn ikinci" id="kvSonraBtn" style="height:39px;font-size:13px">Şimdilik Müşteri İşlerinde Kal</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(perde);
+  document.getElementById('kvBaslaBtn').onclick = () => {
+    B?.sesAc();
+    perde.remove();
+    if (hemenAcCb) hemenAcCb();
+    else merkezAc();
+  };
+  document.getElementById('kvSonraBtn').onclick = () => {
+    B?.sesAc();
+    perde.remove();
+  };
+  return true;
+}
+
+// TARIK USTA GÖRSEL BİLGİLENDİRME REHBERİ
+function rehberModalAc() {
+  try { localStorage.setItem(REHBER_AN, '1'); localStorage.setItem(VITRIN_AN, '1'); } catch (_) {}
+  const modal = document.getElementById('kbModal');
+  modal.innerHTML = `<div class="kart" style="text-align:start">
+    <div style="border-radius:13px;overflow:hidden;aspect-ratio:16/9.5;margin-bottom:10px;position:relative;background:#2d241d center/cover no-repeat;background-image:url(g/kb-tanit-kart.jpg);box-shadow:inset 0 0 0 1.5px rgba(58,42,28,.25)">
+      <span style="position:absolute;left:8px;bottom:7px;background:rgba(28,22,18,.86);color:#fffaf0;font-size:9.5px;font-weight:900;padding:2.5px 7px;border-radius:6px">KABA İNŞAAT</span>
+      <span style="position:absolute;right:8px;bottom:7px;background:rgba(28,108,54,.9);color:#fffaf0;font-size:9.5px;font-weight:900;padding:2.5px 7px;border-radius:6px">ANAHTAR TESLİM</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:9px">
+      <img src="g/y-tarik-mutlu.webp" alt="Tarık Usta" style="width:48px;height:48px;border-radius:50%;object-fit:cover;object-position:50% 12%;background:#ffc61a;flex:none;box-shadow:0 0 0 2px #3a2a1c">
+      <div>
+        <div style="font-size:10.5px;font-weight:900;color:#9c6e18;letter-spacing:.35px">TARIK USTA · MÜTEAHHİTLİK REHBERİ</div>
+        <h2 style="margin:1px 0 0;font-size:18.5px">Yap-Sat Nasıl İşler?</h2>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:12px">
+      <div style="display:flex;gap:9px;align-items:flex-start;background:#f3ead9;border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 1.2px #dfd1b6">
+        <span style="flex:none;width:23px;height:23px;border-radius:50%;background:#ffc61a;color:#241911;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px #3a2a1c">1</span>
+        <div style="font-size:11.8px;line-height:1.34"><b>3 Duvarı da Boya & İçinde Gez:</b> Odalarda <b>Sol, Karşı ve Sağ Duvarı</b> ayrı ayrı alçılayıp boyarsın; parmağınla sağa-sola dönüp her cepheyi 3B görürsün.</div>
+      </div>
+      <div style="display:flex;gap:9px;align-items:flex-start;background:#f3ead9;border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 1.2px #dfd1b6">
+        <span style="flex:none;width:23px;height:23px;border-radius:50%;background:#ffc61a;color:#241911;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px #3a2a1c">2</span>
+        <div style="font-size:11.8px;line-height:1.34"><b>Gerçekçi Islak Hacim Mutfak:</b> Tezgâh duvarına alçı sürülmez; tesisatı onarıp <b>tüm duvarı tavana kadar fayans</b> ve zemini <b>60×60 porselen karo</b> döşersin.</div>
+      </div>
+      <div style="display:flex;gap:9px;align-items:flex-start;background:#f3ead9;border-radius:12px;padding:8px 10px;box-shadow:inset 0 0 0 1.2px #dfd1b6">
+        <span style="flex:none;width:23px;height:23px;border-radius:50%;background:#ffc61a;color:#241911;font-weight:900;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px #3a2a1c">3</span>
+        <div style="font-size:11.8px;line-height:1.34"><b>Al, Yenile, Yüksek Kârla Sat:</b> <b>Çamlık Apartmanı</b> ücretsizdir. Kazancınla <b>Boğaz Teras Loft</b> ve <b>Koy Villası</b> tapularını alıp servetini büyüt!</div>
+      </div>
+    </div>
+    <button type="button" class="kbBtn" id="kbRehberTamam">Şantiyeye Başla ›</button>
+  </div>`;
+  modal.style.display = 'flex';
+  document.getElementById('kbRehberTamam').onclick = () => { B?.sesAc(); modal.style.display = 'none'; };
+}
+
+// PROJE MERKEZİ EKRANI (Profesyonel Gayrimenkul Portföyü & Önce/Sonra Kaydırıcılı Kartlar)
+function merkezCiz() {
+  try { localStorage.setItem(VITRIN_AN, '1'); } catch (_) {}
+  ustGuncelle();
+  const el = document.getElementById('kbMerkez');
+  const para = B ? B.DUKKAN.para() : 0;
+
+  for (const P of PROJELER) { resimYukle(P.disEski); resimYukle(P.disYeni); }
+
+  const acikTapu = PROJELER.filter(P => veri[P.k].alindi).length;
+  const topSatisAdet = PROJELER.reduce((t, P) => t + (veri[P.k].satisSayisi || 0), 0);
+  const sonToplamCiro = PROJELER.reduce((t, P) => t + ((veri[P.k].sonSatis || 0) * (veri[P.k].satisSayisi ? 1 : 0)), 0);
+
+  el.innerHTML = `
+    <button type="button" class="serD" id="kbSeritDuk"></button>
+    <div class="kbModBar">
+      <button type="button" class="kbModBtn" id="kbModMusteri"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg><span>Müşteri Binaları</span></button>
+      <button type="button" class="kbModBtn aktif"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 12h6M9 16h6"/></svg><span>Yap-Sat İnşaat</span></button>
+    </div>
+    <div class="kbPortfoyHero">
+      <div class="kbHeroUst">
+        <div class="kbHeroGorsel" style="background-image:url(g/kb-tanit-kart.jpg)">
+          <img class="kbHeroTarik" src="g/y-tarik-mutlu.webp" alt="Tarık Usta">
+        </div>
+        <div class="kbHeroMetin">
+          <span>YAP-SAT MÜTEAHHİTLİK PORTFÖYÜ</span>
+          <b>Al · Baştan Sona Yenile · Sat</b>
+          <small>Fotoğraflardaki sarı çizgiyi kaydırıp inşaatların bitmiş hedefini incele!</small>
+        </div>
+        <button type="button" class="kbHeroNasil" id="kbBilgiAcBtn">Nasıl?</button>
+      </div>
+      <div class="kbHeroKpi">
+        <div><small>AÇIK TAPU</small><b>${acikTapu} / ${PROJELER.length} Proje</b></div>
+        <div><small>SATILAN EV</small><b>${topSatisAdet} Teslim</b></div>
+        <div><small>${sonToplamCiro ? 'SON SATIŞLAR' : 'TAVAN DEĞER'}</small><b class="kar">${B ? B.para(sonToplamCiro || 760000) : '760.000 ₺'}</b></div>
+      </div>
+    </div>
+    ${PROJELER.map((P, idx) => {
+      const d = veri[P.k], biten = projeSay(P.k), tamam = biten === TOPLAM_IS;
+      const tahmini = tahminiSatis(P.k), yetiyor = para >= P.fiyat;
+      const oran = biten / TOPLAM_IS;
+      const maxKar = P.tavanSatis - P.fiyat;
+      const basSplit = tamam ? 14 : biten > 0 ? Math.max(20, Math.round(62 - oran * 44)) : 50;
+      const sermayeOran = P.fiyat > 0 ? Math.min(100, Math.round((para / P.fiyat) * 100)) : 100;
+      const damgaSinif = d.alindi ? (tamam ? 'yesil' : 'sari') : '';
+      const damgaYazi = P.fiyat === 0
+        ? (tamam ? '✓ SATIŞA HAZIR' : 'ÜCRETSİZ TAPU')
+        : d.alindi
+        ? (tamam ? '✓ SATIŞA HAZIR' : 'TAPU SENDE')
+        : yetiyor ? 'SERMAYE HAZIR!' : 'YATIRIM TAPUSU';
+
+      return `<div class="kbKart ${aktifProjeK === P.k ? 'aktif' : ''}">
+        <div class="kbKartBaslik">
+          <span class="kbProjeNo">0${idx + 1}</span>
+          <div class="kbKartAd">
+            <b>${P.ad}</b>
+            <small>${P.tarz} · 4 Bağlı Mekân</small>
+          </div>
+          <span class="kbDamga ${damgaSinif}">${damgaYazi}</span>
+        </div>
+        <div class="kbKapak" data-split="${basSplit}" style="--s:${basSplit}%">
+          <img src="g/${P.disYeni}" alt="${P.ad} Bitmiş">
+          <img class="kbOnceKat" src="g/${P.disEski}" alt="${P.ad} Kaba İnşaat">
+          <div class="kbAyirici"><div class="kbAyiriciTut">◀▶</div></div>
+          <span class="kbKapakEtiket sol">KABA İNŞAAT</span>
+          <span class="kbKapakEtiket sag">HEDEF TESLİM</span>
+        </div>
+        <div class="kbFinans">
+          <div class="kbFinKutu">
+            <small>TAPU BEDELİ</small>
+            <b>${P.fiyat === 0 ? 'ÜCRETSİZ' : B.para(P.fiyat)}</b>
+          </div>
+          <div class="kbFinKutu">
+            <small>SATIŞ DEĞERİ</small>
+            <b>${kisaPara(P.tabanSatis).replace(' ₺', '')}–${kisaPara(P.tavanSatis)}</b>
+          </div>
+          <div class="kbFinKutu karKutu">
+            <small>NET KÂR HEDEFİ</small>
+            <b>+${B.para(maxKar)}</b>
+          </div>
+        </div>
+        <p style="font-size:11.8px;line-height:1.36;color:#5c4b38;margin:4px 0 6px">${P.aciklama}</p>
+        <div class="kbOdaChipler">
+          ${ODA_SIRA.map(ok => {
+            const s = odaSay(P.k, ok), h = odaHedefSay(ok), T = odaTanimAl(P.k, ok), yz = Math.round((s / h) * 100);
+            const ic = `<span class="kbOdaChipTop">${ODA_IKON[ok] || ''}<span>${T.kisa}</span></span><small>${s === h ? '✓ Hazır' : s + '/' + h + ' iş'}</small><span class="kbMiniBar"><i style="width:${yz}%"></i></span>`;
+            return d.alindi
+              ? `<button type="button" class="kbOdaChip ${s === h ? 'tam' : ''}" data-odagir="${P.k}:${ok}">${ic}</button>`
+              : `<div class="kbOdaChip">${ic}</div>`;
+          }).join('')}
+        </div>
+        ${d.alindi ? `
+          <div style="display:flex;justify-content:space-between;font-size:11.3px;color:#6b5a45;font-weight:800">
+            <span>Şantiye İlerlemesi: <b style="color:#3a2a1c">${biten} / ${TOPLAM_IS} Ustalık İşi</b></span>
+            <span style="color:#1e7a3b">%${Math.round(oran * 100)} Tamam</span>
+          </div>
+          <div class="kbBar"><div style="width:${Math.round(oran * 100)}%"></div></div>
+        ` : `
+          <div style="display:flex;justify-content:space-between;font-size:11.3px;color:#6b5a45;font-weight:800">
+            <span>Sermaye Birikimi: <b style="color:#3a2a1c">${B.para(Math.min(para, P.fiyat))} / ${B.para(P.fiyat)}</b></span>
+            <span style="color:${yetiyor ? '#1e7a3b' : '#9c6e18'}">${yetiyor ? '✓ Alıma Hazır!' : '%' + sermayeOran}</span>
+          </div>
+          <div class="kbBar sermaye"><div style="width:${sermayeOran}%"></div></div>
+        `}
+        ${d.satisSayisi ? `<div style="font-size:11px;font-weight:800;color:#1e7a3b;margin:-2px 0 8px">★ Bu mülk ${d.satisSayisi} kez yenilenip satıldı · Son satış: ${B.para(d.sonSatis)}</div>` : ''}
+        <div style="display:flex;gap:7px">
+          ${d.alindi
+            ? `<button type="button" class="kbBtn ${tamam ? 'ikinci' : ''}" data-gir="${P.k}" style="flex:1">${biten === 0 ? 'Şantiyeye Başla ›' : tamam ? 'Evin İçinde Gez ›' : 'Şantiyeye Devam Et ›'}</button>
+               ${tamam ? `<button type="button" class="kbBtn satis" data-sat="${P.k}" style="flex:1.2">Anahtar Teslim Sat · +${B.para(tahmini)}</button>` : ''}`
+            : `<button type="button" class="kbBtn" data-satin="${P.k}" ${yetiyor ? '' : 'disabled'}>${yetiyor ? `Tapuyu Satın Al · ${B.para(P.fiyat)} ›` : `Tapu Kilidi · ${B.para(P.fiyat - para)} Daha Biriktir`}</button>`
+          }
+        </div>
+      </div>`;
+    }).join('')}
+  `;
+
+  if (B && B.serit) {
+    B.serit('kbSeritDuk');
+    const sd = document.getElementById('kbSeritDuk');
+    sd.style.display = 'flex';
+    sd.onclick = () => { B.sesAc(); if (B.dukkan) B.dukkan(); };
+  }
+  document.getElementById('kbModMusteri').onclick = () => { B?.sesAc(); kapatVeApartmanaDon(); };
+  document.getElementById('kbBilgiAcBtn').onclick = () => { B?.sesAc(); rehberModalAc(); };
+
+  // ÖNCE / SONRA fotoğraf kaydırıcısı etkileşimi (dikey kaydırmayı bozmadan yatay sürükleme!)
+  el.querySelectorAll('.kbKapak').forEach(kap => {
+    let aktifId = null, xBas = 0, yBas = 0, kilitYatay = false;
+    const guncelle = clientX => {
+      const r = kap.getBoundingClientRect();
+      const yz = sik(((clientX - r.left) / Math.max(80, r.width)) * 100, 6, 94);
+      kap.style.setProperty('--s', yz.toFixed(1) + '%');
+    };
+    kap.addEventListener('pointerdown', e => {
+      aktifId = e.pointerId;
+      xBas = e.clientX; yBas = e.clientY;
+      kilitYatay = false;
+    });
+    kap.addEventListener('pointermove', e => {
+      if (aktifId !== e.pointerId) return;
+      const dx = Math.abs(e.clientX - xBas), dy = Math.abs(e.clientY - yBas);
+      if (!kilitYatay) {
+        if (dy > 10 && dy > dx) { aktifId = null; return; }
+        if (dx > 6 && dx >= dy) {
+          kilitYatay = true;
+          try { kap.setPointerCapture(e.pointerId); } catch (_) {}
+        }
+      }
+      if (kilitYatay) {
+        e.preventDefault();
+        guncelle(e.clientX);
+      }
+    });
+    const son = e => {
+      if (aktifId === e.pointerId && !kilitYatay && Math.hypot(e.clientX - xBas, e.clientY - yBas) < 7) {
+        guncelle(e.clientX);
+      }
+      if (aktifId === e.pointerId) aktifId = null;
+    };
+    kap.addEventListener('pointerup', son);
+    kap.addEventListener('pointercancel', () => { aktifId = null; });
+  });
+
+  el.querySelectorAll('[data-gir]').forEach(b => {
+    b.onclick = () => {
+      B?.sesAc();
+      const pk = b.dataset.gir;
+      const ilkEksikOda = ODA_SIRA.find(ok => odaSay(pk, ok) < odaHedefSay(ok)) || 'salon';
+      odaAc(pk, ilkEksikOda);
+    };
+  });
+  el.querySelectorAll('[data-odagir]').forEach(b => {
+    b.onclick = () => {
+      B?.sesAc();
+      const [pk, ok] = b.dataset.odagir.split(':');
+      odaAc(pk, ok);
+    };
+  });
+  el.querySelectorAll('[data-satin]').forEach(b => {
+    b.onclick = () => {
+      B?.sesAc();
+      const P = projeBul(b.dataset.satin);
+      if (!P || !B.DUKKAN.harca(P.fiyat)) return;
+      veri[P.k] = bosProjeDurum(true);
+      kaydet();
+      [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+      B.HIS?.titre('success', 45);
+      odaAc(P.k, 'salon');
+    };
+  });
+  el.querySelectorAll('[data-sat]').forEach(b => {
+    b.onclick = () => { B?.sesAc(); satisModalAc(b.dataset.sat); };
+  });
+}
+
+// SATIŞ VE EKSPERTİZ MODALI
+function satisModalAc(pk) {
+  const P = projeBul(pk), d = veri[pk];
+  const satis = tahminiSatis(pk), kar = satis - P.fiyat;
+  const modal = document.getElementById('kbModal');
+  const satirlar = ODA_SIRA.map(ok => {
+    const od = d.odalar[ok], T = odaTanimAl(pk, ok);
+    const duvYazi = ok === 'mutfak'
+      ? `${od.duvarSol ? od.duvarSol.renkAd : '-'} / ${od.duvarSag ? od.duvarSag.renkAd : '-'} yan duvar`
+      : `${od.duvar ? od.duvar.renkAd : '-'} · ${od.duvarSol ? od.duvarSol.renkAd : '-'} · ${od.duvarSag ? od.duvarSag.renkAd : '-'}`;
+    const ortaYazi = ok === 'mutfak'
+      ? (od.mutfak ? od.mutfak.renkAd + ' tam duvar fayansı' : '-')
+      : (od.kapi ? od.kapi.renkAd + ' kapı' : '-');
+    return `<div style="padding:5px 0;border-bottom:1px dashed #dfd2ba;text-align:left;font-size:11.5px;line-height:1.35">
+      <b>${T.kisa}:</b> ${duvYazi} · ${ortaYazi} · ${od.zemin ? od.zemin.ad : '-'}
+    </div>`;
+  }).join('');
+
+  modal.innerHTML = `<div class="kart">
+    <div style="font-size:11.5px;font-weight:800;color:#237a3f">ANAHTAR TESLİM EKSPERTİZ TEKLİFİ</div>
+    <h2 style="margin:3px 0 8px;font-size:20px">${P.ad}</h2>
+    <div style="border-radius:12px;overflow:hidden;aspect-ratio:16/9;margin-bottom:9px;box-shadow:0 4px 12px rgba(0,0,0,.18)">
+      <img src="g/${P.disYeni}" alt="" style="width:100%;height:100%;object-fit:cover;object-position:50% 35%">
+    </div>
+    <div style="background:#f3ead9;border-radius:12px;padding:7px 11px;margin-bottom:9px">${satirlar}</div>
+    <div style="display:flex;justify-content:space-between;font-size:13px;padding:2px"><span>Tapu Maliyeti</span><b>${P.fiyat ? '−' + B.para(P.fiyat) : '0 ₺ (Örnek)'}</b></div>
+    <div style="display:flex;justify-content:space-between;font-size:18px;font-weight:800;color:#1f7e3d;padding:5px 2px 2px"><span>Alıcı Teklifi</span><span>+${B.para(satis)}</span></div>
+    <div style="font-size:12px;color:#6b5a45;margin-bottom:11px">Net Yap-Sat Kazancı: <b>+${B.para(kar)}</b></div>
+    <button type="button" class="kbBtn satis" id="kbSatOnay" style="margin-bottom:7px">Satışı İmzala & +${B.para(satis)} Al</button>
+    <button type="button" class="kbBtn ikinci" id="kbSatIptal">İçeride Biraz Daha Gez</button>
+  </div>`;
+  modal.style.display = 'flex';
+
+  document.getElementById('kbSatIptal').onclick = () => { B?.sesAc(); modal.style.display = 'none'; };
+  document.getElementById('kbSatOnay').onclick = () => {
+    B?.sesAc();
+    modal.style.display = 'none';
+    B.DUKKAN.kazan(satis);
+    const yeniSayi = (d.satisSayisi || 0) + 1;
+    veri[pk] = bosProjeDurum(P.fiyat === 0);
+    veri[pk].satisSayisi = yeniSayi;
+    veri[pk].sonSatis = satis;
+    KOMPOZIT_KIRLET();
+    kaydet();
+    [523, 659, 784, 1047, 1319].forEach((f, i) => B.nota(f, i * .11, .32));
+    B.HIS?.titre('success', 60);
+    merkezAc();
+  };
+}
+
+// DUVAR SEÇİM MODALI (Sol Duvar · Karşı Duvar · Sağ Duvar)
+function duvarSecModalAc() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], T = odaTanimAl(pk, ok);
+  const modal = document.getElementById('kbModal');
+  const mutfakMi = !!T.mutfakMi;
+  const duvarlar = mutfakMi
+    ? [
+        { cephe: 'sol', ad: 'Sol Yan Duvar', veri: od.duvarSol, pan: -.94 },
+        { cephe: 'sag', ad: 'Sağ Yan Duvar', veri: od.duvarSag, pan: .94 }
+      ]
+    : [
+        { cephe: 'orta', ad: 'Karşı Duvar (Ana Cephe)', veri: od.duvar, pan: 0 },
+        { cephe: 'sol', ad: 'Sol Duvar', veri: od.duvarSol, pan: -.94 },
+        { cephe: 'sag', ad: 'Sağ Duvar', veri: od.duvarSag, pan: .94 }
+      ];
+  const siradaki = duvarlar.find(d => !d.veri) || duvarlar[0];
+
+  modal.innerHTML = `<div class="kart">
+    <h2 style="margin:0 0 4px;font-size:19px">${T.ad} · ${mutfakMi ? 'Yan Duvarlar' : '3 Duvar Boyama'}</h2>
+    <p style="font-size:12.5px;color:#6b5a45;margin:0 0 11px">${mutfakMi ? 'Mutfağın su gören karşı duvarı tamamen fayans kaplanır; kuru yan duvarları ise alçılayıp boyayabilirsin.' : 'Odanın 3 duvarını ayrı ayrı alçılayıp boyayabilir, sağa-sola dönerek hepsini görebilirsin.'}</p>
+    <div style="display:flex;flex-direction:column;gap:7px;margin-bottom:11px">
+      ${duvarlar.map(d => `<button type="button" data-duvsec="${d.cephe}" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:13px;background:${d.veri ? '#e4efdf' : '#f3ead9'};color:#3a2a1c;box-shadow:inset 0 0 0 1.8px ${d.veri ? '#7bc28e' : '#dfd2ba'};text-align:left">
+        <span style="display:flex;align-items:center;gap:9px">
+          <span style="width:24px;height:24px;border-radius:7px;background:${d.veri ? `rgb(${d.veri.rgb.join(',')})` : '#9c968e'};box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.22)"></span>
+          <span>
+            <b style="display:block;font-size:13.5px">${d.ad}</b>
+            <small style="display:block;font-size:11px;color:${d.veri ? '#236e3a' : '#6b5a45'}">${d.veri ? '✓ ' + d.veri.renkAd + ' (Yeniden Boya)' : 'Kaba Sıva · Alçı & Boya Bekliyor'}</small>
+          </span>
+        </span>
+        <span style="font-size:12px;font-weight:800;color:#3a2a1c">${d.veri ? 'Değiştir ›' : 'Başla ›'}</span>
+      </button>`).join('')}
+    </div>
+    <button type="button" class="kbBtn" id="kbDuvSiradaki" style="margin-bottom:7px">${siradaki.veri ? `${siradaki.ad} Yeniden Boya ›` : `Sıradaki: ${siradaki.ad} ›`}</button>
+    <button type="button" class="kbBtn ikinci" id="kbDuvKapat" style="height:40px">Kapat</button>
+  </div>`;
+  modal.style.display = 'flex';
+
+  document.getElementById('kbDuvKapat').onclick = () => { B?.sesAc(); modal.style.display = 'none'; };
+  document.getElementById('kbDuvSiradaki').onclick = () => {
+    B?.sesAc();
+    modal.style.display = 'none';
+    duvarIsiBaslat(siradaki.cephe);
+  };
+  modal.querySelectorAll('[data-duvsec]').forEach(btn => {
+    btn.onclick = () => {
+      B?.sesAc();
+      modal.style.display = 'none';
+      duvarIsiBaslat(btn.dataset.duvsec);
+    };
+  });
+}
+
+// ZEMİN TÜRÜ SEÇİM MODALI (Mutfakta Parke YOK → 60×60 Büyük Boy Porselen Yer Fayansı + Su Geçirmez Epoksi!)
+function zeminSecModalAc() {
+  const T = odaTanimAl(aktifProjeK, aktifOdaK);
+  const modal = document.getElementById('kbModal');
+
+  if (T.mutfakMi) {
+    modal.innerHTML = `<div class="kart">
+      <h2 style="margin:0 0 4px;font-size:19px">${T.ad} · Islak Hacim Zemini</h2>
+      <p style="font-size:12.5px;color:#6b5a45;margin:0 0 11px">Mutfakta su dökülmelerine karşı kabaran parke döşenmez; büyük boy porselen yer fayansı veya derzsiz epoksi kullanılır.</p>
+      <button type="button" id="kbZemYerFayans" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:#fff3cc;box-shadow:inset 0 0 0 2.5px #f0a800;text-align:left;margin-bottom:8px">
+        <span style="flex:none;width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,#efece6 38%,#9c968c 50%,#efece6 64%);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.22)"></span>
+        <span style="flex:1">
+          <b style="display:block;font-size:14px;color:#3a2a1c">60×60 Büyük Boy Porselen Yer Fayansı (Önerilen)</b>
+          <small style="display:block;font-size:11.5px;color:#6b5a45;line-height:1.3">Calacatta mermer, antrasit bazalt, traverten veya beton porselen seç; yapıştırıcı tara, 12 büyük karoyu diz, tokmakla ve derzle.</small>
+        </span>
+      </button>
+      <button type="button" id="kbZemEpoksi" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:#f3ead9;box-shadow:inset 0 0 0 1.5px #dfd2ba;text-align:left;margin-bottom:10px">
+        <span style="flex:none;width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,#12364a 10%,#54c7d6 55%,#f6f8fa 95%);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.2)"></span>
+        <span style="flex:1">
+          <b style="display:block;font-size:14px;color:#3a2a1c">Su Geçirmez 3B Mermer Epoksi</b>
+          <small style="display:block;font-size:11.5px;color:#6b5a45;line-height:1.3">Derzsiz tek parça dökme mermer reçine zemin. Su geçirmez ve mutfak ışığını ayna gibi yansıtır.</small>
+        </span>
+      </button>
+      <button type="button" class="kbBtn ikinci" id="kbZemKapat" style="height:40px">Vazgeç</button>
+    </div>`;
+    modal.style.display = 'flex';
+    document.getElementById('kbZemKapat').onclick = () => { B?.sesAc(); modal.style.display = 'none'; };
+    document.getElementById('kbZemYerFayans').onclick = () => { B?.sesAc(); modal.style.display = 'none'; yerFayansBaslat(); };
+    document.getElementById('kbZemEpoksi').onclick = () => { B?.sesAc(); modal.style.display = 'none'; epoksiBaslat(); };
+    return;
+  }
+
+  const epOn = T.varsayilanZemin !== 'parke';
+  modal.innerHTML = `<div class="kart">
+    <h2 style="margin:0 0 4px;font-size:19px">${T.ad} · Zemin Seçimi</h2>
+    <p style="font-size:12.5px;color:#6b5a45;margin:0 0 11px">Bu odanın zeminini hangi ustalıkla döşemek istersin?</p>
+    <button type="button" id="kbZemEpoksi" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:${epOn ? '#fff3cc' : '#f3ead9'};box-shadow:inset 0 0 0 ${epOn ? '2.5px #f0a800' : '1.5px #dfd2ba'};text-align:left;margin-bottom:8px">
+      <span style="flex:none;width:46px;height:46px;border-radius:11px;background:linear-gradient(135deg,#12364a 10%,#54c7d6 55%,#f6f8fa 95%);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.2)"></span>
+      <span style="flex:1">
+        <b style="display:block;font-size:14px;color:#3a2a1c">3B Mermer & Metalik Epoksi ${T.varsayilanZemin === 'epoksi' ? '(Önerilen)' : ''}</b>
+        <small style="display:block;font-size:11.5px;color:#6b5a45;line-height:1.3">Şap silimi, astar, 6 mermer reçine, birkaç akıcı dokunuşla mermer damarı ve pürmüz. Pencere ışığını ayna gibi yansıtır.</small>
+      </span>
+    </button>
+    <button type="button" id="kbZemParke" style="width:100%;display:flex;align-items:center;gap:11px;padding:11px;border-radius:14px;background:${!epOn ? '#fff3cc' : '#f3ead9'};box-shadow:inset 0 0 0 ${!epOn ? '2.5px #f0a800' : '1.5px #dfd2ba'};text-align:left;margin-bottom:10px">
+      <span style="flex:none;width:46px;height:46px;border-radius:11px;background:repeating-linear-gradient(0deg,#c99658 0 11px,#8c5927 11px 22px);box-shadow:inset 0 0 0 1.5px rgba(0,0,0,.2)"></span>
+      <span style="flex:1">
+        <b style="display:block;font-size:14px;color:#3a2a1c">Şilteli Geçmeli Laminat Parke ${T.varsayilanZemin === 'parke' ? '(Önerilen)' : ''}</b>
+        <small style="display:block;font-size:11.5px;color:#6b5a45;line-height:1.3">Tutkalsız gerçek sistem: önce beyaz köpük şilteyi ser, 6 ağaç tonundan birini seçip şaşırtmalı diz, tokmakla kilitleri oturt.</small>
+      </span>
+    </button>
+    <button type="button" class="kbBtn ikinci" id="kbZemKapat" style="height:40px">Vazgeç</button>
+  </div>`;
+  modal.style.display = 'flex';
+  document.getElementById('kbZemKapat').onclick = () => { B?.sesAc(); modal.style.display = 'none'; };
+  document.getElementById('kbZemEpoksi').onclick = () => { B?.sesAc(); modal.style.display = 'none'; epoksiBaslat(); };
+  document.getElementById('kbZemParke').onclick = () => { B?.sesAc(); modal.style.display = 'none'; parkeBaslat(); };
+}
+
+// İŞ BAŞLATICILAR (3 Duvar Alçı+Boya, Kapı, Mutfak Tesisat+Tam Duvar Fayansı, 60×60 Yer Fayansı, Epoksi, Şilteli Parke)
+function duvarIsiBaslat(cephe = 'orta') {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], P = projeBul(pk), T = odaTanimAl(pk, ok);
+  if (T.mutfakMi && cephe === 'orta') { mutfakIsiBaslat(); return; }
+
+  const alanK = cephe === 'sol' ? 'duvarSol' : cephe === 'sag' ? 'duvarSag' : 'duvar';
+  const duvarKod = cephe === 'sol' ? `yan_${P.no}_sol` : cephe === 'sag' ? `yan_${P.no}_sag` : T.kod;
+  const duvarAd = `${T.kisa} · ${cephe === 'sol' ? 'Sol Duvar' : cephe === 'sag' ? 'Sağ Duvar' : 'Karşı Duvar'}`;
+  const donusPan = cephe === 'sol' ? -.94 : cephe === 'sag' ? .94 : 0;
+  const onerRenk = odaBasknRenkNo(od);
+
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  const boyayaGec = alciSnap => {
+    B.duvarBoyaAc({
+      odaK: duvarKod,
+      duvarAd,
+      onerRenkNo: onerRenk,
+      alciSnap,
+      renkNo: od[alanK] ? od[alanK].renkNo : -1,
+      cik: () => odaAc(pk, ok, donusPan),
+      bitti: sonuc => {
+        od.alci = true;
+        od[alanK] = { renkNo: sonuc.renkNo, renkAd: sonuc.renkAd, rgb: sonuc.rgb, yildiz: sonuc.yildiz };
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 45);
+        odaAc(pk, ok, donusPan);
+      }
+    });
+  };
+
+  B.motorAc(
+    B.ISLER,
+    () => B.ISLER.ozelBasla('kb_alci_' + duvarKod, 0, {
+      bitti: snap => {
+        boyayaGec(snap);
+      }
+    }),
+    () => odaAc(pk, ok, donusPan)
+  );
+}
+
+function kapiIsiBaslat() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok];
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  B.motorAc(
+    B.ISLER,
+    () => B.ISLER.ozelBasla('kb_kapi', 0, {
+      kapiRenkNo: od.kapi ? od.kapi.renkNo : 0,
+      bitti: (_snap, meta) => {
+        const R = meta.kapiRenk;
+        od.kapi = { renkNo: meta.kapiRenkNo, renkAd: R.ad, hex: R.hex, rgb: [...R.rgb], yildiz: 3 };
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 45);
+        odaAc(pk, ok, 0);
+      }
+    }),
+    () => odaAc(pk, ok, 0)
+  );
+}
+
+function mutfakIsiBaslat() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok];
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  B.motorAc(
+    B.ISLER,
+    () => B.ISLER.ozelBasla('kb_mutfak', 0, {
+      fayansRenkNo: od.mutfak ? od.mutfak.renkNo : 0,
+      bitti: (_snap, meta) => {
+        const F = meta.fayansRenk;
+        od.mutfak = { renkNo: meta.fayansRenkNo, renkAd: F.ad, hex: F.hex, rgb: [...F.rgb], yildiz: meta.catlak ? 2 : 3 };
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 50);
+        odaAc(pk, ok, 0);
+      }
+    }),
+    () => odaAc(pk, ok, 0)
+  );
+}
+
+function dokuKucultDataUrl(kaynakCv) {
+  const c = document.createElement('canvas');
+  c.width = 520; c.height = 786;
+  const x = c.getContext('2d');
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(kaynakCv, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .85);
+}
+
+function yerFayansBaslat() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], saklaPan = panX;
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  B.motorAc(
+    B.ISLER,
+    () => B.ISLER.ozelBasla('kb_yer_fayans', 0, {
+      yerKaroNo: od.zemin && od.zemin.tip === 'yerfayans' ? od.zemin.karoNo : 0,
+      bitti: (snap, meta) => {
+        od.zemin = {
+          tip: 'yerfayans',
+          ad: meta.yerKaro.ad + ' Karo',
+          karoNo: meta.yerKaroNo,
+          dokuUrl: dokuKucultDataUrl(snap),
+          yildiz: meta.catlak ? 2 : 3
+        };
+        delete ZEMIN_DOKU[pk + ':' + ok];
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 50);
+        odaAc(pk, ok, saklaPan);
+      }
+    }),
+    () => odaAc(pk, ok, saklaPan)
+  );
+}
+
+function epoksiBaslat() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], saklaPan = panX;
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  const yansRenk = od.duvar ? od.duvar.rgb : od.mutfak ? od.mutfak.rgb : od.duvarSol ? od.duvarSol.rgb : [232, 229, 222];
+  B.motorAc(
+    B.EPOKSI,
+    () => B.EPOKSI.basla(0, {
+      paletNo: od.zemin && od.zemin.tip === 'epoksi' ? od.zemin.paletNo : 0,
+      duvarRgb: yansRenk,
+      bitti: (snap, palet) => {
+        od.zemin = {
+          tip: 'epoksi',
+          ad: palet.ad + ' Epoksi',
+          paletNo: B.EPOKSI.PALETLER.findIndex(p => p.k === palet.k),
+          dokuUrl: dokuKucultDataUrl(snap),
+          yildiz: 3
+        };
+        delete ZEMIN_DOKU[pk + ':' + ok];
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 50);
+        odaAc(pk, ok, saklaPan);
+      }
+    }),
+    () => odaAc(pk, ok, saklaPan)
+  );
+}
+
+function parkeBaslat() {
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], saklaPan = panX;
+  gorunum = '';
+  kokEl.style.display = 'none';
+  cancelAnimationFrame(rafId);
+
+  B.motorAc(
+    B.ISLER,
+    () => B.ISLER.ozelBasla('kb_parke', 0, {
+      parkeTonNo: od.zemin && od.zemin.tip === 'parke' ? od.zemin.tonNo : 0,
+      bitti: (snap, meta) => {
+        od.zemin = {
+          tip: 'parke',
+          ad: meta.parkeTon.ad + ' Parke',
+          tonNo: meta.parkeTonNo,
+          dokuUrl: dokuKucultDataUrl(snap),
+          yildiz: 3
+        };
+        delete ZEMIN_DOKU[pk + ':' + ok];
+        KOMPOZIT_KIRLET(pk, ok);
+        kaydet();
+        [523, 659, 784, 1047].forEach((f, i) => B.nota(f, i * .1, .28));
+        B.HIS?.titre('success', 50);
+        odaAc(pk, ok, saklaPan);
+      }
+    }),
+    () => odaAc(pk, ok, saklaPan)
+  );
+}
+
+function yonBarVurgula() {
+  const bar = document.getElementById('kbYonBar');
+  if (!bar) return;
+  const aktifYon = panX < -.38 ? 'sol' : panX > .38 ? 'sag' : 'orta';
+  bar.querySelectorAll('[data-yon]').forEach(b => {
+    b.classList.toggle('aktif', b.dataset.yon === aktifYon);
+  });
+}
+
+// ODA İÇİ 3 DUVARLI GEZİNME VE DİĞER ODALARA GEÇİŞ
+function odaAltGuncelle() {
+  ustGuncelle();
+  const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], T = odaTanimAl(pk, ok);
+  const mutfakMi = !!T.mutfakMi;
+
+  // Üst 3-Duvar Yön Seçici Çubuk (‹ Sol Duvar · Karşı Cephe · Sağ Duvar ›)
+  const yonBar = document.getElementById('kbYonBar');
+  const ortaBitti = mutfakMi ? !!od.mutfak : !!od.duvar;
+  yonBar.innerHTML = `
+    <button type="button" class="kbYonHap" data-yon="sol">‹ Sol Duvar ${od.duvarSol ? '<i>✓</i>' : ''}</button>
+    <button type="button" class="kbYonHap" data-yon="orta">${mutfakMi ? 'Tezgâh Cephesi' : 'Karşı Duvar'} ${ortaBitti ? '<i>✓</i>' : ''}</button>
+    <button type="button" class="kbYonHap" data-yon="sag">Sağ Duvar ${od.duvarSag ? '<i>✓</i>' : ''} ›</button>
+  `;
+  yonBar.querySelectorAll('[data-yon]').forEach(b => {
+    b.onclick = () => {
+      B?.sesAc();
+      const y = b.dataset.yon;
+      hedefPan = y === 'sol' ? -.94 : y === 'sag' ? .94 : 0;
+      panVx = panVy = 0;
+    };
+  });
+  yonBarVurgula();
+
+  // Oda sekmeleri
+  const sekmeler = document.getElementById('kbOdaSekmeler');
+  const evTamam = projeSay(pk) === TOPLAM_IS;
+  sekmeler.innerHTML = ODA_SIRA.map(k => {
+    const s = odaSay(pk, k), h = odaHedefSay(k), tk = odaTanimAl(pk, k);
+    return `<button type="button" class="kbSekme ${k === ok ? 'sec' : ''} ${s === h ? 'odaTam' : ''}" data-oda="${k}">${ODA_IKON[k] || ''}<span>${tk.kisa}</span><i>${s === h ? '✓' : s + '/' + h}</i></button>`;
+  }).join('') + (evTamam ? `<button type="button" class="kbSekme" id="kbAltSatBtn" style="background:linear-gradient(180deg,#39a85d,#247d40);color:#fffaf0;flex:0 0 auto;padding:0 11px;box-shadow:0 2px 0 #154d26">Sat ›</button>` : '');
+
+  sekmeler.querySelectorAll('[data-oda]').forEach(btn => {
+    btn.onclick = () => {
+      const hedef = btn.dataset.oda;
+      if (hedef === aktifOdaK) return;
+      B?.sesAc();
+      kapidanGec(hedef);
+    };
+  });
+  if (evTamam && document.getElementById('kbAltSatBtn')) {
+    document.getElementById('kbAltSatBtn').onclick = () => { B?.sesAc(); satisModalAc(pk); };
+  }
+
+  // Alt 3 kategori kartı (seçilen renklerin canlı numune noktalarıyla)
+  const bar = document.getElementById('kbIslerBar');
+  const dSay = odaDuvarSay(pk, ok), dHedef = odaDuvarHedef(ok), duvTam = dSay === dHedef;
+  const duvRenkOrnek = od.duvar ? `rgb(${od.duvar.rgb.join(',')})` : od.duvarSol ? `rgb(${od.duvarSol.rgb.join(',')})` : od.duvarSag ? `rgb(${od.duvarSag.rgb.join(',')})` : '';
+  const ortaKayit = mutfakMi ? od.mutfak : od.kapi;
+  const ortaSw = ortaKayit ? `<span class="kbSw" style="background:${ortaKayit.hex || `rgb(${ortaKayit.rgb.join(',')})`}"></span>` : '';
+  const duvSw = duvRenkOrnek ? `<span class="kbSw" style="background:${duvRenkOrnek}"></span>` : '';
+  const duvAltYazi = duvTam
+    ? `${duvSw}<span>✓ ${dHedef}/${dHedef} Duvar</span>`
+    : `${duvSw}<span>${dSay}/${dHedef} · ${!mutfakMi && !od.duvar ? 'Karşı' : !od.duvarSol ? 'Sol' : 'Sağ'} ›</span>`;
+  const zeminEtiket = od.zemin
+    ? '✓ ' + od.zemin.ad
+    : mutfakMi
+    ? '60×60 Yer Karosu ›'
+    : T.varsayilanZemin === 'epoksi' ? 'Mermer Epoksi ›' : T.varsayilanZemin === 'parke' ? 'Şilteli Parke ›' : 'Epoksi / Parke ›';
+
+  bar.innerHTML = `
+    <button type="button" class="kbIsBtn ${duvTam ? 'tam' : ''}" id="kbBtnDuvar">
+      <b>${IKON.duvar}<span>${mutfakMi ? 'Yan Duvarlar' : '3 Duvar'}</span></b>
+      <small>${duvAltYazi}</small>
+    </button>
+    <button type="button" class="kbIsBtn ${ortaKayit ? 'tam' : ''}" id="kbBtnOrta">
+      <b>${mutfakMi ? IKON.mutfak : IKON.kapi}<span>${mutfakMi ? 'Tezgâh & Fayans' : 'Kapı'}</span></b>
+      <small>${ortaSw}<span>${mutfakMi ? (od.mutfak ? '✓ ' + od.mutfak.renkAd : 'Tesisat & Fayans ›') : (od.kapi ? '✓ ' + od.kapi.renkAd : 'Hazırla & Boya ›')}</span></small>
+    </button>
+    <button type="button" class="kbIsBtn ${od.zemin ? 'tam' : ''}" id="kbBtnZemin">
+      <b>${mutfakMi ? IKON.karo : IKON.zemin}<span>${mutfakMi ? 'Yer Fayansı' : 'Zemin'}</span></b>
+      <small><span>${zeminEtiket}</span></small>
+    </button>
+  `;
+  document.getElementById('kbBtnDuvar').onclick = () => { B?.sesAc(); duvarSecModalAc(); };
+  document.getElementById('kbBtnOrta').onclick = () => { B?.sesAc(); if (mutfakMi) mutfakIsiBaslat(); else kapiIsiBaslat(); };
+  document.getElementById('kbBtnZemin').onclick = () => { B?.sesAc(); zeminSecModalAc(); };
+
+  // 1824×1152 Panoramik Sahne Üzerindeki Zarif 3B Yüzey Pinleri
+  const nokEl = document.getElementById('kbNoktalar');
+  const hedefAd = odaTanimAl(pk, T.hedefOda).kisa;
+  const swDot = kayit => kayit && kayit.rgb ? `<span class="kbPinRenk" style="background:rgb(${kayit.rgb.join(',')})"></span>` : '';
+  nokEl.innerHTML = `
+    <div class="kbPin" id="kbPin-sol">
+      <button type="button" class="kbPinBtn ${od.duvarSol ? 'bitti' : ''}">
+        ${od.duvarSol ? swDot(od.duvarSol) : IKON.duvar}<span>${od.duvarSol ? 'Sol: ' + od.duvarSol.renkAd : 'Sol Duvarı Boya'}</span>
+      </button>
+    </div>
+    ${mutfakMi ? '' : `
+    <div class="kbPin" id="kbPin-duvar">
+      <button type="button" class="kbPinBtn ${od.duvar ? 'bitti' : ''}">
+        ${od.duvar ? swDot(od.duvar) : IKON.duvar}<span>${od.duvar ? 'Karşı: ' + od.duvar.renkAd : 'Karşı Duvarı Boya'}</span>
+      </button>
+    </div>`}
+    <div class="kbPin" id="kbPin-orta">
+      <button type="button" class="kbPinBtn ${(mutfakMi ? od.mutfak : od.kapi) ? 'bitti' : ''}">
+        ${(mutfakMi ? od.mutfak : od.kapi) ? swDot(mutfakMi ? od.mutfak : od.kapi) : (mutfakMi ? IKON.mutfak : IKON.kapi)}<span>${mutfakMi ? (od.mutfak ? od.mutfak.renkAd + ' Fayans' : 'Tesisat & Tam Fayans') : (od.kapi ? od.kapi.renkAd + ' Kapı' : 'Kapıyı Boya')}</span>
+      </button>
+      <button type="button" class="kbPinGec" id="kbKapiGecBtn"><span>${hedefAd} ›</span></button>
+    </div>
+    <div class="kbPin" id="kbPin-sag">
+      <button type="button" class="kbPinBtn ${od.duvarSag ? 'bitti' : ''}">
+        ${od.duvarSag ? swDot(od.duvarSag) : IKON.duvar}<span>${od.duvarSag ? 'Sağ: ' + od.duvarSag.renkAd : 'Sağ Duvarı Boya'}</span>
+      </button>
+    </div>
+    <div class="kbPin" id="kbPin-zemin">
+      <button type="button" class="kbPinBtn ${od.zemin ? 'bitti' : ''}">
+        ${mutfakMi ? IKON.karo : IKON.zemin}<span>${od.zemin ? '✓ ' + od.zemin.ad : mutfakMi ? '60×60 Yer Fayansı' : T.varsayilanZemin === 'epoksi' ? '3B Mermer Epoksi' : T.varsayilanZemin === 'parke' ? 'Şilteli Parke' : 'Zemin Döşe'}</span>
+      </button>
+    </div>
+  `;
+  nokEl.querySelector('#kbPin-sol .kbPinBtn').onclick = () => { B?.sesAc(); duvarIsiBaslat('sol'); };
+  if (!mutfakMi) nokEl.querySelector('#kbPin-duvar .kbPinBtn').onclick = () => { B?.sesAc(); duvarIsiBaslat('orta'); };
+  nokEl.querySelector('#kbPin-orta .kbPinBtn').onclick = () => { B?.sesAc(); if (mutfakMi) mutfakIsiBaslat(); else kapiIsiBaslat(); };
+  nokEl.querySelector('#kbKapiGecBtn').onclick = () => { B?.sesAc(); kapidanGec(T.hedefOda); };
+  nokEl.querySelector('#kbPin-sag .kbPinBtn').onclick = () => { B?.sesAc(); duvarIsiBaslat('sag'); };
+  nokEl.querySelector('#kbPin-zemin .kbPinBtn').onclick = () => { B?.sesAc(); zeminSecModalAc(); };
+}
+
+function kapidanGec(hedefOdaK) {
+  if (gecisAnim) return;
+  resimYukle(odaTanimAl(aktifProjeK, hedefOdaK).gor);
+  B?.cit(260, .09, .14, 'lowpass', 'light');
+  setTimeout(() => B?.cit(310, .09, .14, 'lowpass', 'light'), 130);
+  const T = odaTanimAl(aktifProjeK, aktifOdaK);
+  const hedefX = YAN + (T.kapiDis ? (T.kapiDis[0] + T.kapiDis[2]) / 2 : IW * .72);
+  const kapiNormX = (hedefX / PW) * 2 - 1;
+  hedefPan = null;
+  gecisAnim = { t: 0, faz: 'cik', hedef: hedefOdaK, basPanX: panX, hedefPanX: sik(kapiNormX * .65, -1, 1) };
+}
+
+function cerceveHesap(vw, vh, zCarpan = 1) {
+  const bazOlcek = Math.max((vh / IH) * 1.05, (vw / IW) * 1.12) * zCarpan;
+  const cW = PW * bazOlcek, cH = IH * bazOlcek;
+  const maxX = Math.max(0, (cW - vw) / 2), maxY = Math.max(0, (cH - vh) / 2);
+  const ox = (vw - cW) / 2 - panX * maxX;
+  const oy = (vh - cH) / 2 - panY * maxY;
+  return { ox, oy, cW, cH, olcek: bazOlcek };
+}
+
+function cizOda() {
+  if (gorunum !== 'oda' || !odaCv) return;
+  const sahne = document.getElementById('kbOdaSahne');
+  const vw = sahne.clientWidth, vh = sahne.clientHeight;
+  if (!vw || !vh) return;
+  const dpr = Math.min(2.5, devicePixelRatio || 1);
+  if (odaCv.width !== Math.round(vw * dpr) || odaCv.height !== Math.round(vh * dpr)) {
+    odaCv.width = Math.round(vw * dpr);
+    odaCv.height = Math.round(vh * dpr);
+  }
+  odaGx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  odaGx.fillStyle = '#1c1713';
+  odaGx.fillRect(0, 0, vw, vh);
+
+  const T = odaTanimAl(aktifProjeK, aktifOdaK);
+  const kaynak = odaPanoramaUret(aktifProjeK, aktifOdaK, kabaGoster);
+  if (!kaynak) {
+    const ham = resimYukle(T.gor);
+    if (ham && ham.complete && ham.naturalWidth) {
+      const s = Math.max(vw / IW, vh / IH);
+      odaGx.drawImage(ham, (vw - IW * s) / 2, (vh - IH * s) / 2, IW * s, IH * s);
+    }
+    return;
+  }
+
+  let zEk = 1, karart = 0;
+  if (gecisAnim) {
+    if (gecisAnim.faz === 'cik') {
+      const f = gecisAnim.t;
+      zEk = 1 + .28 * f * f;
+      karart = f;
+    } else {
+      const f = 1 - gecisAnim.t;
+      zEk = 1 + .12 * f;
+      karart = f;
+    }
+  }
+
+  const { ox, oy, cW, cH, olcek } = cerceveHesap(vw, vh, zEk);
+  odaGx.imageSmoothingEnabled = true;
+  odaGx.imageSmoothingQuality = 'high';
+  odaGx.drawImage(kaynak, ox, oy, cW, cH);
+
+  // Alt panoramik bakış göstergesi
+  if (!fotoMod) {
+    const barW = 96, bx = (vw - barW) / 2, by = vh - 15;
+    odaGx.fillStyle = 'rgba(0,0,0,.42)';
+    odaGx.beginPath(); odaGx.roundRect(bx, by, barW, 5, 2.5); odaGx.fill();
+    const nokX = bx + ((panX + 1) / 2) * (barW - 24);
+    odaGx.fillStyle = '#ffc61a';
+    odaGx.beginPath(); odaGx.roundRect(nokX, by, 24, 5, 2.5); odaGx.fill();
+  }
+
+  if (karart > .01) {
+    odaGx.fillStyle = `rgba(18,14,10,${sik(karart * .92, 0, .95)})`;
+    odaGx.fillRect(0, 0, vw, vh);
+  }
+
+  // 3B yüzey etiketlerini 1824×1152 panoramadaki gerçek duvar ve zemin koordinatlarına oturt (ekran dışına çıkan duvar etiketi zarifçe gizlenir!)
+  const YS = yanSinirlar(T);
+  const pinNoktalar = {
+    sol: [YS.xL * .46, (YS.solUst(YS.xL * .46) + YS.solAlt(YS.xL * .46)) * .5],
+    sag: [YS.xR + (PW - YS.xR) * .54, (YS.sagUst(YS.xR + (PW - YS.xR) * .54) + YS.sagAlt(YS.xR + (PW - YS.xR) * .54)) * .5],
+    duvar: [YAN + T.noktalar.duvar[0], T.noktalar.duvar[1]],
+    orta: [YAN + T.noktalar.orta[0], T.noktalar.orta[1]],
+    zemin: [vw * .5 / olcek - ox / olcek, T.noktalar.zemin[1]]
+  };
+
+  for (const [k, [ix, iy]] of Object.entries(pinNoktalar)) {
+    const pin = document.getElementById('kbPin-' + k);
+    if (!pin) continue;
+    const hamSx = ox + ix * olcek;
+    // Kameranın baktığı cepheye göre pin kalabalığını akıllıca sadeleştir (yan duvar pinleri sadece o duvara dönünce belirir!)
+    let gorunur = k === 'zemin' || (hamSx > 28 && hamSx < vw - 28);
+    if (k === 'sol' && panX > -.18) gorunur = false;
+    if (k === 'sag' && panX < .18) gorunur = false;
+    if ((k === 'duvar' || k === 'orta') && Math.abs(panX) > .62) gorunur = false;
+    pin.style.opacity = (!fotoMod && gorunur) ? '1' : '0';
+    pin.style.pointerEvents = (!fotoMod && gorunur) ? 'auto' : 'none';
+    const sx = sik(hamSx, 74, vw - 74);
+    const sy = sik(oy + iy * olcek, 54, vh - 48);
+    pin.style.left = sx.toFixed(1) + 'px';
+    pin.style.top = sy.toFixed(1) + 'px';
+  }
+}
+
+let sonT = 0;
+function odaDongu(t) {
+  if (gorunum !== 'oda') return;
+  rafId = requestAnimationFrame(odaDongu);
+  const dt = Math.min(.05, (t - sonT) / 1000 || .016);
+  sonT = t;
+
+  let degisti = false;
+  if (hedefPan !== null && !surukle) {
+    const fark = hedefPan - panX;
+    if (Math.abs(fark) < .004) {
+      panX = hedefPan;
+      hedefPan = null;
+    } else {
+      panX += fark * Math.min(1, dt * 11);
+    }
+    yonBarVurgula();
+    degisti = true;
+  } else if (!surukle && (Math.abs(panVx) > .001 || Math.abs(panVy) > .001)) {
+    panX = sik(panX + panVx, -1, 1);
+    panY = sik(panY + panVy, -1, 1);
+    panVx *= Math.pow(.04, dt);
+    panVy *= Math.pow(.04, dt);
+    yonBarVurgula();
+    degisti = true;
+  }
+  if (gecisAnim) {
+    gecisAnim.t += dt / .26;
+    if (gecisAnim.faz === 'cik') {
+      panX = gecisAnim.basPanX + (gecisAnim.hedefPanX - gecisAnim.basPanX) * sik(gecisAnim.t, 0, 1);
+      if (gecisAnim.t >= 1) {
+        aktifOdaK = gecisAnim.hedef;
+        panX = 0; panY = .62;
+        odaAltGuncelle();
+        gecisAnim = { t: 0, faz: 'gir' };
+      }
+    } else if (gecisAnim.t >= 1) {
+      gecisAnim = null;
+    }
+    degisti = true;
+  }
+  if (degisti) cizOda();
+}
+
+function merkezAc(rehberZorla = false) {
+  arayuzKur();
+  gorunum = 'merkez';
+  cancelAnimationFrame(rafId);
+  kokEl.style.display = 'flex';
+  document.getElementById('kbMerkez').style.display = 'block';
+  document.getElementById('kbOdaGorunum').style.display = 'none';
+  merkezCiz();
+  let gordu = false;
+  try { gordu = !!localStorage.getItem(REHBER_AN); } catch (_) { gordu = true; }
+  if (rehberZorla || !gordu) rehberModalAc();
+}
+
+function odaAc(projeK, odaK, baslangicPanX = 0) {
+  arayuzKur();
+  aktifProjeK = projeK || aktifProjeK;
+  aktifOdaK = odaK || aktifOdaK;
+  gorunum = 'oda';
+  kabaGoster = false;
+  panX = sik(baslangicPanX, -1, 1);
+  panY = .62; panVx = panVy = 0; hedefPan = null;
+  kokEl.style.display = 'flex';
+  document.getElementById('kbMerkez').style.display = 'none';
+  document.getElementById('kbOdaGorunum').style.display = 'flex';
+  const P = projeBul(aktifProjeK);
+  resimYukle(P.yanSol);
+  resimYukle(P.yanSag);
+  for (const ok of ODA_SIRA) resimYukle(odaTanimAl(aktifProjeK, ok).gor);
+  odaAltGuncelle();
+  cizOda();
+  cancelAnimationFrame(rafId);
+  sonT = performance.now();
+  rafId = requestAnimationFrame(odaDongu);
+}
+
+function kapatVeApartmanaDon() {
+  gorunum = '';
+  cancelAnimationFrame(rafId);
+  if (kokEl) kokEl.style.display = 'none';
+  if (B && B.evAc) B.evAc();
+}
+
+function ozetBilgi() {
+  const para = B ? B.DUKKAN.para() : 0;
+  let vitrinGordu = false;
+  try { vitrinGordu = !!localStorage.getItem(VITRIN_AN); } catch (_) {}
+  if (veri.villa.alindi) {
+    const s = projeSay('villa'), tam = s === TOPLAM_IS;
+    return {
+      kapak: 'kb-tanit-kart.jpg',
+      ustEtiket: tam ? '★ VİLLA SATIŞA HAZIR · +760B ₺’YE KADAR' : 'AKTİF ŞANTİYE · KOY VİLLASI',
+      altYazi: `Koy Villası · ${s}/${TOPLAM_IS} iş (%${Math.round(s / TOPLAM_IS * 100)})`,
+      etiket: tam ? 'Evi Sat ›' : 'Şantiye ›',
+      sekmeRozet: tam ? 'SAT!' : `${s}/${TOPLAM_IS}`,
+      sekmeYesil: tam
+    };
+  }
+  if (veri.yatirim.alindi) {
+    const s = projeSay('yatirim'), tam = s === TOPLAM_IS;
+    return {
+      kapak: 'kb-tanit-kart.jpg',
+      ustEtiket: tam ? '★ LOFT SATIŞA HAZIR · +368B ₺’YE KADAR' : 'AKTİF ŞANTİYE · BOĞAZ TERAS LOFT',
+      altYazi: `Boğaz Teras Loft · ${s}/${TOPLAM_IS} iş (%${Math.round(s / TOPLAM_IS * 100)})`,
+      etiket: tam ? 'Evi Sat ›' : 'Şantiye ›',
+      sekmeRozet: tam ? 'SAT!' : `${s}/${TOPLAM_IS}`,
+      sekmeYesil: tam
+    };
+  }
+  if (para >= 120000) {
+    return {
+      kapak: 'kb-tanit-kart.jpg',
+      ustEtiket: '★ SERMAYEN HAZIR · YENİ TAPU AÇILDI!',
+      altYazi: 'Boğaz Teras Loft tapusunu al, +248B ₺ kâr et!',
+      etiket: 'Tapu Al ›',
+      sekmeRozet: 'TAPU AL',
+      sekmeYesil: true
+    };
+  }
+  const s = projeSay('ornek'), tam = s === TOPLAM_IS;
+  return {
+    kapak: 'kb-tanit-kart.jpg',
+    ustEtiket: tam ? '★ DAİRE TAMAMLANDI · ALICI BEKLİYOR!' : 'KENDİ EVİNİ AL · YENİLE · KÂRLA SAT',
+    altYazi: s ? `Çamlık Dairesi · ${s}/${TOPLAM_IS} iş (%${Math.round(s / TOPLAM_IS * 100)})` : 'Ücretsiz daire hazır · +148B ₺’ye kadar satış!',
+    etiket: tam ? 'Evi Sat ›' : 'Şantiye ›',
+    sekmeRozet: tam ? 'SAT!' : s ? `${s}/${TOPLAM_IS}` : (vitrinGordu ? 'ÜCRETSİZ' : 'YENİ'),
+    sekmeYesil: tam
+  };
+}
+
+window.KABA = {
+  PROJELER,
+  ODA_VERI,
+  ODA_SIRA,
+  kur(kopru) { B = kopru; },
+  acik: () => gorunum !== '',
+  merkezAc,
+  odaAc,
+  vitrinKontrol,
+  rehberAc: () => merkezAc(true),
+  serit: seritYenile,
+  ozet: ozetBilgi,
+  rozet: () => ozetBilgi().etiket,
+  deneme: {
+    veri: () => veri,
+    pan: v => { panX = sik(v, -1, 1); yonBarVurgula(); cizOda(); },
+    kompozitYenile: () => { KOMPOZIT_KIRLET(); cizOda(); },
+    odaHizliBitir: (duvarRenkNo = 0, ortaRenkNo = 1, zeminTip = '', zeminNo = 0, yanRenkNo = -1) => {
+      if (!B) return false;
+      const pk = aktifProjeK, ok = aktifOdaK, od = veri[pk].odalar[ok], T = odaTanimAl(pk, ok);
+      const R = B.RENKLER[duvarRenkNo] || B.RENKLER[0];
+      const YR = B.RENKLER[yanRenkNo >= 0 ? yanRenkNo : duvarRenkNo] || R;
+      od.alci = true;
+      od.duvarSol = { renkNo: yanRenkNo >= 0 ? yanRenkNo : duvarRenkNo, renkAd: YR[0], rgb: [...YR[1]], yildiz: 3 };
+      od.duvarSag = { renkNo: yanRenkNo >= 0 ? yanRenkNo : duvarRenkNo, renkAd: YR[0], rgb: [...YR[1]], yildiz: 3 };
+      if (T.mutfakMi) {
+        od.duvar = null;
+        const FR = B.ISLER.FAYANS_RENK[ortaRenkNo] || B.ISLER.FAYANS_RENK[0];
+        od.mutfak = { renkNo: ortaRenkNo, renkAd: FR.ad, hex: FR.hex, rgb: [...FR.rgb], yildiz: 3 };
+      } else {
+        od.duvar = { renkNo: duvarRenkNo, renkAd: R[0], rgb: [...R[1]], yildiz: 3 };
+        const KR = B.ISLER.KAPI_RENK[ortaRenkNo] || B.ISLER.KAPI_RENK[0];
+        od.kapi = { renkNo: ortaRenkNo, renkAd: KR.ad, hex: KR.hex, rgb: [...KR.rgb], yildiz: 3 };
+      }
+      const secZemin = zeminTip || (T.mutfakMi ? 'yerfayans' : 'epoksi');
+      if (secZemin === 'yerfayans' || (T.mutfakMi && secZemin === 'parke')) {
+        B.ISLER.ozelBasla('kb_yer_fayans', 0, { yerKaroNo: zeminNo });
+        const Y = B.ISLER.YER_KARO_RENK[zeminNo] || B.ISLER.YER_KARO_RENK[0];
+        for (let i = 0; i < 5; i++) { B.ISLER.deneme.ideal(); if (i < 4) { B.ISLER.deneme.bit(); B.ISLER.deneme.sonra(); } }
+        const snap = B.ISLER.kopya();
+        B.ISLER.kapat();
+        od.zemin = { tip: 'yerfayans', ad: Y.ad + ' Karo', karoNo: zeminNo, dokuUrl: dokuKucultDataUrl(snap), yildiz: 3 };
+      } else if (secZemin === 'epoksi' && B.EPOKSI) {
+        B.EPOKSI.basla(0, { paletNo: zeminNo, duvarRgb: YR[1] });
+        for (let i = 0; i < 5; i++) { B.EPOKSI.deneme.ideal(1); if (i < 4) { B.EPOKSI.deneme.bit(); B.EPOKSI.deneme.sonra(); } }
+        const snap = B.EPOKSI.kopya(), P2 = B.EPOKSI.PALETLER[zeminNo] || B.EPOKSI.PALETLER[0];
+        B.EPOKSI.kapat();
+        od.zemin = { tip: 'epoksi', ad: P2.ad + ' Epoksi', paletNo: zeminNo, dokuUrl: dokuKucultDataUrl(snap), yildiz: 3 };
+      } else {
+        B.ISLER.ozelBasla('kb_parke', 0, { parkeTonNo: zeminNo });
+        const P2 = B.ISLER.PARKE_TON[zeminNo] || B.ISLER.PARKE_TON[0];
+        for (let i = 0; i < 3; i++) { B.ISLER.deneme.ideal(); if (i < 2) { B.ISLER.deneme.bit(); B.ISLER.deneme.sonra(); } }
+        const snap = B.ISLER.kopya();
+        B.ISLER.kapat();
+        od.zemin = { tip: 'parke', ad: P2.ad + ' Parke', tonNo: zeminNo, dokuUrl: dokuKucultDataUrl(snap), yildiz: 3 };
+      }
+      delete ZEMIN_DOKU[pk + ':' + ok];
+      KOMPOZIT_KIRLET(pk, ok);
+      kaydet();
+      odaAc(pk, ok, 0);
+      return true;
+    }
+  }
+};
+})();

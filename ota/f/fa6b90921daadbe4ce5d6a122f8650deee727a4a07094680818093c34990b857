@@ -1,0 +1,285 @@
+// WebGL2 Fiziksel Boya Filmi Gölgelendiricisi (Duvar + Kapı/Kayık/Tavan/Kubbe Ortak Tek Bağlam)
+// Premultiplied RGBA: Sıfır koyu kenar halesi, yaş->mat kuruma, portakal kabuğu rulo dokusu, 3B kabartma akmalar ve yan ışık süpürmesi.
+(() => {
+'use strict';
+
+const VERT = `#version 300 es
+in vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
+
+const FRAG = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+
+uniform sampler2D uB1;   // uMod=0: 1. kat premul RGBA | uMod=1: rulo film kalınlığı maskesi (A)
+uniform sampler2D uB2;   // uMod=0: 2. kat premul RGBA
+uniform sampler2D uI;    // Yaşlık haritası (A: 0..1, kurudukça matlaşır)
+uniform sampler2D uZ;    // Alt yüzey fotoğrafı (duvar ya da boyanan kapı/tavan ZD tuvali, mipmapped)
+uniform sampler2D uA;    // Akan boya kabartması (premul RGBA)
+uniform sampler2D uG;    // Prosedürel rulo portakal kabuğu dokusu (64x64 repeat)
+
+uniform vec2 uCoz;
+uniform float uMod;      // 0.0 = duvar boyama (boya.js), 1.0 = kapı/kayık/tavan/kubbe boyama (isler.js)
+uniform float uIlk;      // Koyu duvarda 1. kat tavanı (0.62) veya normalde 1.0
+uniform float uCilaBaz;  // 0.035 mat tavan/astar, 0.045 duvar, 0.16 yarı-mat ahşap kapı/kayık
+uniform float uYan;      // 0..1 yan ışık şiddeti
+uniform float uSup;      // 0..1 yan ışık süpürme açısı
+out vec4 o;
+
+const vec2 B = vec2(390.0, 590.0);
+float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+
+float putur(vec2 p) {
+  return texture(uG, p / 14.0).r * 0.7 +
+         texture(uG, vec2(0.8 * p.x + 0.6 * p.y, -0.6 * p.x + 0.8 * p.y) / 20.0 + 0.31).r * 0.3;
+}
+
+float filmH(vec2 q) {
+  float a1 = texture(uB1, q).a;
+  float a2 = uMod > 0.5 ? 0.0 : texture(uB2, q).a;
+  float ak = texture(uA, q).a;
+  float a = max(a1, a2);
+  float kal = a + max(0.0, a1 + a2 - 1.0) * 0.32;
+  return kal * (0.50 + 0.22 * (putur(q * B) - 0.5)) + ak * 0.68;
+}
+
+void main() {
+  vec2 q = vec2(gl_FragCoord.x, uCoz.y - gl_FragCoord.y) / uCoz;
+  vec2 e = 1.0 / uCoz;
+
+  vec4 b1 = texture(uB1, q);
+  vec4 akT = texture(uA, q);
+  float ak = akT.a;
+
+  if (uMod > 0.5) {
+    // ---- KAPI / KAYIK / TAVAN / KUBBE FİZİKSEL FİLM KATMANI (isler.js) ----
+    float film = b1.a;
+    float A = max(film, smoothstep(0.04, 0.42, ak));
+    if (A < 0.006) { o = vec4(0.0); return; }
+
+    vec3 zCol = texture(uZ, q).rgb;
+    vec3 cAk = ak > 0.005 ? clamp(akT.rgb / ak, 0.0, 1.0) : zCol;
+    vec3 c = zCol;
+    if (ak > 0.06) {
+      c = mix(c, cAk, smoothstep(0.06, 0.55, ak));
+    }
+
+    float isl = max(smoothstep(0.05, 0.60, texture(uI, q).a), smoothstep(0.08, 0.55, ak)) * (1.0 - uYan * 0.55);
+
+    float zx = clamp(lum(texture(uZ, q + vec2(e.x, 0.0)).rgb) - lum(texture(uZ, q - vec2(e.x, 0.0)).rgb), -0.04, 0.04);
+    float zy = clamp(lum(texture(uZ, q + vec2(0.0, e.y)).rgb) - lum(texture(uZ, q - vec2(0.0, e.y)).rgb), -0.04, 0.04);
+    float hx = filmH(q + vec2(e.x, 0.0)) - filmH(q - vec2(e.x, 0.0));
+    float hy = filmH(q + vec2(0.0, e.y)) - filmH(q - vec2(0.0, e.y));
+    float guc = 1.9 + 1.15 * isl + 2.0 * uYan;
+    vec3 n = normalize(vec3(-hx * guc + zx * 1.1, -hy * guc + zy * 1.1, 1.0));
+
+    vec3 L1 = normalize(vec3(-0.38, -0.58, 0.84));
+    vec3 L2 = normalize(vec3(mix(-0.96, 0.96, uSup), -0.18, 0.35));
+    float d1 = clamp(dot(n, L1) / L1.z, 0.88, 1.13);
+    float d2 = clamp(dot(n, L2) / L2.z, 0.25, 1.85);
+
+    c *= (1.0 - 0.105 * isl) * (1.0 - 0.06 * smoothstep(0.2, 0.7, ak));
+
+    float gun = mix(d1, 0.30 + 0.70 * d2, uYan);
+    vec3 R = reflect(vec3(0.0, 0.0, -1.0), n);
+    vec3 Ls = normalize(mix(L1, L2, uYan));
+    float specPow = mix(18.0, 40.0, clamp(uCilaBaz * 2.0 + isl, 0.0, 1.0));
+    float par = pow(max(dot(R, Ls), 0.0), specPow);
+    float genisPar = pow(max(dot(R, normalize(vec3(-0.16, -0.26, 0.95))), 0.0), 6.0);
+    float cila = uCilaBaz + 0.52 * isl + 0.14 * uYan;
+
+    vec3 r = c * gun + vec3(1.0, 0.99, 0.95) * (par * cila * 1.30 + genisPar * (isl * 0.09 + uCilaBaz * 0.08));
+    o = vec4(clamp(r, 0.0, 1.0) * A, A);
+    return;
+  }
+
+  // ---- DUVAR BOYAMA FİZİKSEL FİLM KATMANI (boya.js) ----
+  vec4 b2 = texture(uB2, q);
+  vec3 c1 = b1.a > 0.002 ? clamp(b1.rgb / b1.a, 0.0, 1.0) : vec3(0.95);
+  vec3 c2 = b2.a > 0.002 ? clamp(b2.rgb / b2.a, 0.0, 1.0) : c1;
+  vec3 cAk = ak > 0.005 ? clamp(akT.rgb / ak, 0.0, 1.0) : c1;
+
+  float a1 = b1.a * uIlk;
+  float a2 = b2.a;
+  float boyaA = a2 + a1 * (1.0 - a2);
+  float A = max(boyaA, smoothstep(0.05, 0.45, ak));
+  if (A < 0.004) { o = vec4(0.0); return; }
+
+  vec3 c = boyaA > 0.002
+    ? (c2 * a2 + c1 * a1 * (1.0 - a2)) / boyaA
+    : cAk;
+  if (ak > 0.08) {
+    c = mix(c, cAk, smoothstep(0.08, 0.55, ak) * (1.0 - boyaA * 0.32));
+  }
+
+  float isl = max(smoothstep(0.06, 0.58, texture(uI, q).a), smoothstep(0.08, 0.55, ak)) * (1.0 - uYan * 0.65);
+
+  float zx = clamp(lum(texture(uZ, q + vec2(e.x, 0.0)).rgb) - lum(texture(uZ, q - vec2(e.x, 0.0)).rgb), -0.032, 0.032);
+  float zy = clamp(lum(texture(uZ, q + vec2(0.0, e.y)).rgb) - lum(texture(uZ, q - vec2(0.0, e.y)).rgb), -0.032, 0.032);
+  float hx = filmH(q + vec2(e.x, 0.0)) - filmH(q - vec2(e.x, 0.0));
+  float hy = filmH(q + vec2(0.0, e.y)) - filmH(q - vec2(0.0, e.y));
+  float guc = 2.2 + 1.05 * isl + 2.1 * uYan;
+  vec3 n = normalize(vec3(-hx * guc + zx * 1.5, -hy * guc + zy * 1.5, 1.0));
+
+  vec3 L1 = normalize(vec3(-0.42, -0.60, 0.80));
+  vec3 L2 = normalize(vec3(mix(-0.96, 0.96, uSup), -0.20, 0.34));
+  float d1 = clamp(dot(n, L1) / L1.z, 0.74, 1.20);
+  float d2 = clamp(dot(n, L2) / L2.z, 0.18, 1.95);
+
+  float l5 = lum(textureLod(uZ, q, 5.0).rgb);
+  float l8 = lum(textureLod(uZ, q, 8.0).rgb);
+  float genis = clamp(l5 / max(l8, 0.04), 0.88, 1.12);
+  float ince = clamp((lum(texture(uZ, q).rgb) - lum(textureLod(uZ, q, 3.0).rgb)) * 1.45, -0.09, 0.09);
+
+  c *= (1.0 - 0.13 * isl) * (1.0 + (genis - 1.0) * 0.58 + ince * (1.0 - 0.42 * isl));
+  c *= 1.0 - 0.06 * smoothstep(0.2, 0.7, ak);
+
+  float gun = mix(d1, 0.24 + 0.76 * d2, uYan);
+  vec3 R = reflect(vec3(0.0, 0.0, -1.0), n);
+  vec3 Ls = normalize(mix(L1, L2, uYan));
+  float specPow = mix(20.0, 42.0, clamp(uCilaBaz * 2.0 + isl, 0.0, 1.0));
+  float par = pow(max(dot(R, Ls), 0.0), specPow);
+  float genisPar = pow(max(dot(R, normalize(vec3(-0.18, -0.28, 0.94))), 0.0), 6.0);
+  float cila = uCilaBaz + 0.55 * isl + 0.14 * uYan;
+
+  vec3 r = c * gun + vec3(1.0, 0.99, 0.95) * (par * cila * 1.35 + genisPar * (isl * 0.09 + uCilaBaz * 0.12));
+  o = vec4(clamp(r, 0.0, 1.0) * A, A);
+}`;
+
+const W = 780, H = 1180;
+const cv = document.createElement('canvas');
+cv.width = W;
+cv.height = H;
+
+let gl = null, U = {}, T = {}, alive = false, surum = 0;
+
+function baslat() {
+  gl = cv.getContext('webgl2', {
+    alpha: true, premultipliedAlpha: true, antialias: false,
+    depth: false, stencil: false, preserveDrawingBuffer: true
+  });
+  if (!gl) { alive = false; return false; }
+
+  const derle = (tip, kod) => {
+    const s = gl.createShader(tip);
+    gl.shaderSource(s, kod);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+
+  let pr;
+  try {
+    pr = gl.createProgram();
+    gl.attachShader(pr, derle(gl.VERTEX_SHADER, VERT));
+    gl.attachShader(pr, derle(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+  } catch (e) {
+    console.warn('ISIK WebGL2 hata:', e);
+    alive = false;
+    return false;
+  }
+
+  gl.useProgram(pr);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const locA = gl.getAttribLocation(pr, 'a');
+  gl.enableVertexAttribArray(locA);
+  gl.vertexAttribPointer(locA, 2, gl.FLOAT, false, 0, 0);
+
+  U = {};
+  for (const ad of ['uCoz', 'uMod', 'uIlk', 'uCilaBaz', 'uYan', 'uSup']) {
+    U[ad] = gl.getUniformLocation(pr, ad);
+  }
+
+  T = {};
+  const dokuKur = (ad, bir, minF, tek) => {
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + bir);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minF);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const s = tek ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, s);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, s);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    gl.uniform1i(gl.getUniformLocation(pr, ad), bir);
+    T[ad] = { t, bir };
+  };
+
+  [
+    ['uB1', gl.LINEAR, false],
+    ['uB2', gl.LINEAR, false],
+    ['uI', gl.LINEAR, false],
+    ['uZ', gl.LINEAR_MIPMAP_LINEAR, false],
+    ['uA', gl.LINEAR, false],
+    ['uG', gl.LINEAR, true],
+  ].forEach(([n, f, rep], i) => dokuKur(n, i, f, rep));
+
+  const GN = 64, gArr = new Uint8Array(GN * GN * 4), rnd = new Float32Array(GN * GN);
+  for (let i = 0; i < GN * GN; i++) rnd[i] = Math.random();
+  for (let y = 0; y < GN; y++) {
+    for (let x = 0; x < GN; x++) {
+      let s = 0;
+      for (let j = -1; j <= 1; j++) {
+        for (let i = -1; i <= 1; i++) s += rnd[((y + j + GN) % GN) * GN + ((x + i + GN) % GN)];
+      }
+      const k = (y * GN + x) * 4;
+      gArr[k] = Math.max(0, Math.min(255, ((s / 9 - 0.5) * 2.3 + 0.5) * 255));
+      gArr[k + 1] = rnd[y * GN + x] * 255;
+      gArr[k + 3] = 255;
+    }
+  }
+  gl.activeTexture(gl.TEXTURE0 + T.uG.bir);
+  gl.bindTexture(gl.TEXTURE_2D, T.uG.t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, GN, GN, 0, gl.RGBA, gl.UNSIGNED_BYTE, gArr);
+
+  gl.viewport(0, 0, W, H);
+  gl.uniform2f(U.uCoz, W, H);
+  gl.disable(gl.BLEND);
+  gl.clearColor(0, 0, 0, 0);
+  alive = true;
+  surum++;
+  return true;
+}
+
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); alive = false; });
+cv.addEventListener('webglcontextrestored', () => { try { baslat(); } catch (_) { alive = false; } });
+try { baslat(); } catch (_) { alive = false; }
+
+const esle = { b1: 'uB1', b2: 'uB2', islak: 'uI', zemin: 'uZ', akma: 'uA' };
+const premul = new Set(['b1', 'b2', 'akma']);
+
+window.ISIK = {
+  get ok() { return alive; },
+  get surum() { return surum; },
+  cv,
+  yukle(anahtar, kaynak, zorlaPremul) {
+    if (!alive || !kaynak) return;
+    const d = T[esle[anahtar]];
+    if (!d) return;
+    try {
+      gl.activeTexture(gl.TEXTURE0 + d.bir);
+      gl.bindTexture(gl.TEXTURE_2D, d.t);
+      const pm = zorlaPremul !== undefined ? !!zorlaPremul : premul.has(anahtar);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pm);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, kaynak);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      if (anahtar === 'zemin') gl.generateMipmap(gl.TEXTURE_2D);
+    } catch (_) { }
+  },
+  ciz({ mod = 0, ilk = 1, cilaBaz = 0.045, yan = 0, sup = 0.5 } = {}) {
+    if (!alive) return null;
+    gl.uniform1f(U.uMod, mod);
+    gl.uniform1f(U.uIlk, ilk);
+    gl.uniform1f(U.uCilaBaz, cilaBaz);
+    gl.uniform1f(U.uYan, yan);
+    gl.uniform1f(U.uSup, sup);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return cv;
+  }
+};
+})();

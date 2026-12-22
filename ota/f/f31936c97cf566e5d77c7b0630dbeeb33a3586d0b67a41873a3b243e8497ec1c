@@ -1,0 +1,740 @@
+// Fiziksel Eski Boya Kazıma Motoru (Kazıma 2.0):
+// Keskin kırık boya kenarı + 3B kabuk kalınlığı gölgesi/astar kesiti + Voronoi kabarmış boya adaları (zincirleme ÇAT kopma) +
+// bıçak ağzında kıvrılan gerçek dokulu boya şeridi + mikro takılma/kurtulma direnci + 3B takla atarak dökülen boya yaprakları.
+(() => {
+'use strict';
+
+const sik = (v, a, b) => Math.max(a, Math.min(b, v));
+const rast = (a, b) => a + Math.random() * (b - a);
+const tv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+
+const W = 390, VH = 590, QK = 2, HC = 5, GW = W / HC, GH = VH / HC, GN = GW * GH;
+const [kabukCv, kabukX] = tv(W * QK, VH * QK);
+const [kesitCv, kesitX] = tv(W, VH);
+const [golgeCv, golgeX] = tv(W, VH);
+const [molozCv, molozX] = tv(W, VH);
+const [renkCv, renkX] = tv(GW, GH);
+
+const izin = new Uint8Array(GN);
+const kazindi = new Uint8Array(GN);
+let eskiVeri = null;
+
+class KaziSistemi {
+  constructor() {
+    this.aktif = false;
+    this.ayar = null;
+    this.adalar = [];
+    this.yapraklar = [];
+    this.pullar = [];
+    this.zincir = [];
+    this.biriken = 0;
+    this.kivrimRenk = [196, 206, 214];
+    this.kivrimEn = 48;
+    this.sonX = 0;
+    this.sonY = 0;
+    this.sonUx = 0;
+    this.sonUy = -1;
+    this.sonAci = 0;
+    this.gerilim = 0;
+    this.ileriAtil = 0;
+    this.titremeX = 0;
+    this.titremeY = 0;
+    this.anlikBoya = 0;
+    this.pulYol = 0;
+    this.kaziSayac = 0;
+  }
+
+  kapat() {
+    this.aktif = false;
+    this.adalar = [];
+    this.yapraklar = [];
+    this.pullar = [];
+    this.zincir = [];
+    this.biriken = 0;
+    this.anlikBoya = 0;
+    this.gerilim = 0;
+    this.ileriAtil = 0;
+    window.HIS?.kaziSes(0, 0, .016);
+  }
+
+  boyaOrani() {
+    return this.anlikBoya;
+  }
+
+  titreme() {
+    return [this.titremeX, this.titremeY];
+  }
+
+  _hucreIzin(x, y, a) {
+    if (y <= a.ust + 1 || y >= a.alt - 1 || x <= 1 || x >= W - 1) return false;
+    if (a.tur === 'tavan' && a.duz && a.gobek) {
+      if (x <= a.duz[0] || x >= a.duz[2] || y <= a.duz[1] || y >= a.duz[3]) return false;
+      if (Math.hypot(x - a.gobek.x, y - a.gobek.y) <= a.gobek.r) return false;
+    }
+    if (a.kol) {
+      const dx = x - a.kol.x, dy = (y - a.kol.y - a.kol.r * .15) * .84;
+      if (Math.hypot(dx, dy) < a.kol.r * .94) return false;
+    }
+    if (a.koru) {
+      for (const [kx, ky, kw, kh] of a.koru) {
+        if (kh) {
+          if (x >= kx - 2 && x <= kx + kw + 2 && y >= ky - 2 && y <= ky + kh + 2) return false;
+        } else if (Math.hypot(x - kx, y - ky) <= kw + 2) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  renkAl(x, y) {
+    if (!eskiVeri) return [198, 192, 178];
+    const i = sik((x / HC) | 0, 0, GW - 1), j = sik((y / HC) | 0, 0, GH - 1), q = (j * GW + i) * 4;
+    return [eskiVeri[q], eskiVeri[q + 1], eskiVeri[q + 2]];
+  }
+
+  kur(ayar, ol) {
+    this.ayar = ayar;
+    this.aktif = true;
+    this.adalar = [];
+    this.yapraklar = [];
+    this.pullar = [];
+    this.zincir = [];
+    this.biriken = 0;
+    this.anlikBoya = 0;
+    this.gerilim = 0;
+    this.ileriAtil = 0;
+    this.pulYol = 0;
+    this.kaziSayac = 0;
+
+    // 1. Eski boya renk örneklemesi (O(1) lokal kabuk rengi için)
+    renkX.clearRect(0, 0, GW, GH);
+    renkX.drawImage(ayar.eskiIm, 0, 0, GW, GH);
+    try { eskiVeri = renkX.getImageData(0, 0, GW, GH).data; } catch (_) { eskiVeri = null; }
+
+    // 2. Kazınabilir alan haritası (cam, kapı kolu ve tavan göbeği korunur)
+    izin.fill(0);
+    kazindi.fill(0);
+    for (let j = 0; j < GH; j++) {
+      for (let i = 0; i < GW; i++) {
+        const c = j * GW + i, x = (i + .5) * HC, y = (j + .5) * HC;
+        if (this._hucreIzin(x, y, ayar)) {
+          izin[c] = 1;
+        } else {
+          kazindi[c] = 1;
+          if (ol && y > ayar.ust && y < ayar.alt && ayar.tur === 'kapi') ol[c] = 1;
+        }
+      }
+    }
+
+    // 3. Üst eski boya kabuğu, kırık astar kesiti ve 3B kalınlık gölgesi katmanları
+    kabukX.setTransform(QK, 0, 0, QK, 0, 0);
+    kabukX.globalCompositeOperation = 'source-over';
+    kabukX.clearRect(0, 0, W, VH);
+    kabukX.drawImage(ayar.eskiIm, 0, 0, W, VH);
+
+    kesitX.setTransform(1, 0, 0, 1, 0, 0);
+    kesitX.globalCompositeOperation = 'source-over';
+    kesitX.clearRect(0, 0, W, VH);
+    kesitX.fillStyle = 'rgba(244,237,221,.93)';
+    kesitX.fillRect(0, ayar.ust, W, ayar.alt - ayar.ust);
+
+    golgeX.setTransform(1, 0, 0, 1, 0, 0);
+    golgeX.globalCompositeOperation = 'source-over';
+    golgeX.clearRect(0, 0, W, VH);
+    golgeX.fillStyle = 'rgba(18,10,4,.58)';
+    golgeX.fillRect(0, ayar.ust, W, ayar.alt - ayar.ust);
+
+    molozX.clearRect(0, 0, W, VH);
+
+    // Korumalı alanlarda (cam, kol, tavan göbeği) kesit/gölge taşması olmasın
+    this._korumaTemizle(ayar);
+
+    // 4. Kabarmış Voronoi / köşeli eski boya adaları (bıçak kenardan girince ÇAT diye bütün atar)
+    this._adalariKur(ayar);
+  }
+
+  _korumaTemizle(a) {
+    for (const cx of [kesitX, golgeX]) {
+      cx.save();
+      cx.globalCompositeOperation = 'destination-out';
+      cx.fillStyle = '#000';
+      if (a.tur === 'tavan' && a.duz && a.gobek) {
+        cx.fillRect(0, 0, W, a.duz[1]);
+        cx.fillRect(0, a.duz[3], W, VH - a.duz[3]);
+        cx.fillRect(0, 0, a.duz[0], VH);
+        cx.fillRect(a.duz[2], 0, W - a.duz[2], VH);
+        cx.beginPath();
+        cx.arc(a.gobek.x, a.gobek.y, a.gobek.r + 2, 0, Math.PI * 2);
+        cx.fill();
+      }
+      if (a.kol) {
+        cx.beginPath();
+        cx.ellipse(a.kol.x, a.kol.y + a.kol.r * .15, a.kol.r * 1.02, a.kol.r * 1.24, 0, 0, Math.PI * 2);
+        cx.fill();
+      }
+      if (a.koru) {
+        cx.beginPath();
+        for (const [kx, ky, kw, kh] of a.koru) {
+          if (kh) cx.rect(kx - 2, ky - 2, kw + 4, kh + 4);
+          else { cx.moveTo(kx + kw + 2, ky); cx.arc(kx, ky, kw + 2, 0, Math.PI * 2); }
+        }
+        cx.fill();
+      }
+      cx.restore();
+    }
+  }
+
+  _adalariKur(a) {
+    // Sabit ama organik tohumlama: fotoğrafın üstüne yapay çizgi çizmeden, doğal damar yönünde kırılan gizli kabarmış boya adaları
+    const kapiMi = a.tur === 'kapi';
+    const adayN = 95;
+    for (let den = 0; den < adayN && this.adalar.length < 26; den++) {
+      const rx = kapiMi ? rast(13, 24) : rast(18, 32);
+      const ry = kapiMi ? rast(24, 46) : rast(18, 34);
+      const cx = rast(42, W - 42), cy = rast(a.ust + 38, a.alt - 38);
+      if (!this._hucreIzin(cx, cy, a)) continue;
+      if (!this._hucreIzin(cx - rx * .85, cy, a) || !this._hucreIzin(cx + rx * .85, cy, a)) continue;
+      if (!this._hucreIzin(cx, cy - ry * .85, a) || !this._hucreIzin(cx, cy + ry * .85, a)) continue;
+      if (this.adalar.some(o => Math.hypot((o.x - cx) / ((o.rx + rx) * .5), (o.y - cy) / ((o.ry + ry) * .5)) < 1.55)) continue;
+
+      const koseler = 36, pts = [];
+      const bazA = rast(0, Math.PI * 2), f1 = rast(0, 6.28), f2 = rast(0, 6.28), f3 = rast(0, 6.28);
+      let disKat = 1;
+      for (let k = 0; k < koseler; k++) {
+        const th = bazA + (k / koseler) * Math.PI * 2;
+        if (k % 4 === 0) disKat = rast(.84, 1.12);
+        const dalga = 1 + .17 * Math.sin(th * 2 + f1) + .11 * Math.sin(th * 3 + f2) + .06 * Math.sin(th * 7 + f3);
+        const dis = dalga * disKat + rast(-.045, .045);
+        const px = sik(cx + Math.cos(th) * rx * dis, 4, W - 4);
+        const py = sik(cy + Math.sin(th) * ry * dis, a.ust + 4, a.alt - 4);
+        pts.push([px, py]);
+      }
+
+      const hucreler = [];
+      const i0 = sik(Math.floor((cx - rx * 1.35) / HC), 0, GW - 1), i1 = sik(Math.ceil((cx + rx * 1.35) / HC), 0, GW - 1);
+      const j0 = sik(Math.floor((cy - ry * 1.35) / HC), 0, GH - 1), j1 = sik(Math.ceil((cy + ry * 1.35) / HC), 0, GH - 1);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const c = j * GW + i;
+          if (!izin[c]) continue;
+          const hx = (i + .5) * HC, hy = (j + .5) * HC;
+          if (this._icindeMi(hx, hy, pts)) hucreler.push(c);
+        }
+      }
+      if (hucreler.length < 7) continue;
+
+      this.adalar.push({ x: cx, y: cy, rx, ry, r: Math.max(rx, ry), pts, hucreler, koptu: false });
+    }
+  }
+
+  _icindeMi(x, y, pts) {
+    let ic = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi + 1e-6) + xi)) ic = !ic;
+    }
+    return ic;
+  }
+
+  _poligonOy(pts) {
+    if (pts.length < 3) return;
+    const oy = (ctx) => {
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    };
+    oy(kabukX);
+    oy(kesitX);
+    oy(golgeX);
+    // Korumalı alan varsa (cam/kol/tavan göbeği) eski görüntüsünü kabukta geri koru
+    const a = this.ayar;
+    if (a && (a.koru || a.kol || a.tur === 'tavan')) {
+      kabukX.save();
+      kabukX.globalCompositeOperation = 'source-over';
+      kabukX.beginPath();
+      let varK = false;
+      if (a.tur === 'tavan' && a.duz && a.gobek) {
+        kabukX.rect(0, 0, W, a.duz[1]);
+        kabukX.rect(0, a.duz[3], W, VH - a.duz[3]);
+        kabukX.rect(0, 0, a.duz[0], VH);
+        kabukX.rect(a.duz[2], 0, W - a.duz[2], VH);
+        kabukX.moveTo(a.gobek.x + a.gobek.r, a.gobek.y);
+        kabukX.arc(a.gobek.x, a.gobek.y, a.gobek.r, 0, Math.PI * 2);
+        varK = true;
+      }
+      if (a.kol) {
+        kabukX.moveTo(a.kol.x + a.kol.r * .94, a.kol.y + a.kol.r * .15);
+        kabukX.ellipse(a.kol.x, a.kol.y + a.kol.r * .15, a.kol.r * .94, a.kol.r * 1.18, 0, 0, Math.PI * 2);
+        varK = true;
+      }
+      if (a.koru) {
+        for (const [kx, ky, kw, kh] of a.koru) {
+          if (kh) kabukX.rect(kx, ky, kw, kh);
+          else { kabukX.moveTo(kx + kw, ky); kabukX.arc(kx, ky, kw, 0, Math.PI * 2); }
+          varK = true;
+        }
+      }
+      if (varK) {
+        kabukX.clip();
+        kabukX.drawImage(a.eskiIm, 0, 0, W, VH);
+      }
+      kabukX.restore();
+    }
+  }
+
+  indir(x, y, aci) {
+    this.sonX = x;
+    this.sonY = y;
+    this.sonAci = aci;
+    this.biriken = 0;
+    this.gerilim = 0;
+    this.ileriAtil = 0;
+    this.anlikBoya = 0;
+    this.kivrimRenk = this.renkAl(x, y);
+  }
+
+  birak() {
+    if (this.biriken > 5 && this.ayar) {
+      this._seritKopar(this.sonX, this.sonY, this.sonUx, this.sonUy, this.sonAci, this.kivrimEn, this.biriken);
+    }
+    this.biriken = 0;
+    this.anlikBoya = 0;
+    this.gerilim = 0;
+    this.ileriAtil = 0;
+    this.titremeX = this.titremeY = 0;
+    window.HIS?.kaziSes(0, 0, .016);
+  }
+
+  sur(x0, y0, x1, y1, aci, L, ol) {
+    if (!this.aktif || !this.ayar) return { x: x1, y: y1 };
+    const dx = x1 - x0, dy = y1 - y0, mes = Math.hypot(dx, dy);
+    if (mes < .35) return { x: x0, y: y0 };
+    const ux = dx / mes, uy = dy / mes;
+
+    // Yön tersine döndüyse bıçak ağzında biriken boya kıvrımını fırlat!
+    if (this.biriken > 6 && (ux * this.sonUx + uy * this.sonUy) < -.2) {
+      this._seritKopar(x0, y0, this.sonUx, this.sonUy, aci, L * 1.85, this.biriken);
+      this.biriken = 0;
+    }
+    this.sonUx = ux;
+    this.sonUy = uy;
+    this.sonAci = aci;
+    this.kivrimEn = L * 1.88;
+
+    // Bıçak ekseni (hareket yönüne dik keskin ağız; her iki yönde de tam kazır)
+    const bx = Math.cos(aci), by = Math.sin(aci);
+    const adimN = Math.max(1, Math.ceil(mes / 2.8));
+    let yeniHucre = 0, topHucre = 0, adaPatladi = false;
+
+    for (let s = 1; s <= adimN; s++) {
+      const t0 = (s - 1) / adimN, t1 = s / adimN;
+      const ax = x0 + dx * t0, ay = y0 + dy * t0;
+      const cx = x0 + dx * t1, cy = y0 + dy * t1;
+      this.kivrimRenk = this.renkAl(cx, cy);
+
+      // Çok dişli doğal kırılgan boya ağzı (düz yamuk yerine ince tırtıklı kırık kenar)
+      const solDis0 = L + rast(-2.0, 2.2), sagDis0 = L + rast(-2.0, 2.2);
+      const solDis1 = L + rast(-2.4, 2.6), sagDis1 = L + rast(-2.4, 2.6);
+      const poly = [
+        [ax - bx * solDis0 - ux * 1.3, ay - by * solDis0 - uy * 1.3],
+        [cx - bx * solDis1 + ux * (1.8 + rast(0, 2.2)), cy - by * solDis1 + uy * (1.8 + rast(0, 2.2))],
+        [cx - bx * (L * .65) + ux * (2.6 + rast(-1.1, 2.6)), cy - by * (L * .65) + uy * (2.6 + rast(-1.1, 2.6))],
+        [cx - bx * (L * .22) + ux * (3.0 + rast(-1.3, 2.8)), cy - by * (L * .22) + uy * (3.0 + rast(-1.3, 2.8))],
+        [cx + bx * (L * .22) + ux * (3.0 + rast(-1.3, 2.8)), cy + by * (L * .22) + uy * (3.0 + rast(-1.3, 2.8))],
+        [cx + bx * (L * .65) + ux * (2.6 + rast(-1.1, 2.6)), cy + by * (L * .65) + uy * (2.6 + rast(-1.1, 2.6))],
+        [cx + bx * sagDis1 + ux * (1.8 + rast(0, 2.2)), cy + by * sagDis1 + uy * (1.8 + rast(0, 2.2))],
+        [ax + bx * sagDis0 - ux * 1.3, ay + by * sagDis0 - uy * 1.3]
+      ];
+      this._poligonOy(poly);
+
+      // Izgara hücrelerini keskin olarak işaretle ve ne kadar taze boya kazındığını ölç
+      const R = L + 3;
+      const i0 = sik(Math.floor((cx - R) / HC), 0, GW - 1), i1 = sik(Math.ceil((cx + R) / HC), 0, GW - 1);
+      const j0 = sik(Math.floor((cy - R) / HC), 0, GH - 1), j1 = sik(Math.ceil((cy + R) / HC), 0, GH - 1);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const c = j * GW + i;
+          if (!izin[c]) continue;
+          const hx = (i + .5) * HC - cx, hy = (j + .5) * HC - cy;
+          const bUzak = Math.abs(hx * bx + hy * by), iUzak = Math.abs(hx * ux + hy * uy);
+          if (bUzak <= L + 1.2 && iUzak <= 5.5) {
+            topHucre++;
+            if (!kazindi[c]) {
+              kazindi[c] = 1;
+              yeniHucre++;
+            }
+            if (ol) ol[c] = 1;
+          }
+        }
+      }
+    }
+
+    // Kabarmış boya adalarını kontrol et: ~%32'si kazındıysa ÇAT diye blok olarak fırlar
+    for (const ada of this.adalar) {
+      if (ada.koptu) continue;
+      if (Math.hypot(ada.x - x1, ada.y - y1) > ada.r + L + 8) continue;
+      let acilan = 0;
+      for (const c of ada.hucreler) if (kazindi[c]) acilan++;
+      if (acilan >= Math.max(4, ada.hucreler.length * .32)) {
+        this._adaKopar(ada, ux, uy, ol, false);
+        adaPatladi = true;
+      }
+    }
+
+    // İki kazıma şeridi arasında tek başına incecik kalan boya kırıntılarını kendiliğinden dök
+    this.kaziSayac++;
+    if (yeniHucre > 0 && (this.kaziSayac % 2 === 0)) {
+      this._inceKalanlariDok(x1, y1, L + 14, ux, uy, ol);
+    }
+
+    const oran = topHucre > 0 ? sik(yeniHucre / Math.max(1, topHucre * .45), 0, 1) : 0;
+    this.anlikBoya = this.anlikBoya * .35 + oran * .65;
+
+    // Bıçak ağzında boya kıvrımı birikmesi ve doyunca yaprak halinde kırılıp düşmesi
+    if (yeniHucre > 0) {
+      this.biriken += mes * (.45 + .55 * oran);
+      this.pulYol += mes * (.4 + .6 * oran);
+      if (this.pulYol > 9) {
+        this.pulYol = 0;
+        this._pulAt(x1, y1, ux, uy, bx, by, L, 1 + ((oran > .6) | 0));
+      }
+      const kopEsik = 24 + (L > 30 ? 8 : 0);
+      if (this.biriken >= kopEsik) {
+        this._seritKopar(x1, y1, ux, uy, aci, L * rast(1.35, 1.9), this.biriken);
+        this.biriken = 3;
+        this.ileriAtil = Math.min(4.5, this.gerilim * .85 + 1.8);
+        this.gerilim = 0;
+        window.HIS?.kabukKopar(.42);
+      } else {
+        this.gerilim = Math.min(5.2, this.gerilim + mes * .22 * oran);
+      }
+      this.titremeX = (Math.random() - .5) * 1.5 * oran;
+      this.titremeY = (Math.random() - .5) * 1.5 * oran;
+    } else {
+      // Çıplak ahşaba inildi: varsa bıçak ağzındaki son kabuk düşer, raspa pürüzsüzce kayar
+      if (this.biriken > 7) {
+        this._seritKopar(x1, y1, ux, uy, aci, L * 1.5, this.biriken);
+        this.biriken = 0;
+      } else {
+        this.biriken = Math.max(0, this.biriken - mes * .4);
+      }
+      this.gerilim *= .5;
+      this.titremeX = this.titremeY = 0;
+    }
+
+    if (adaPatladi) {
+      this.ileriAtil = 4.6;
+      this.gerilim = 0;
+    }
+
+    this.ileriAtil *= .55;
+    const kayma = this.ileriAtil - this.gerilim;
+    const fizX = sik(x1 + ux * kayma, 2, W - 2);
+    const fizY = sik(y1 + uy * kayma, this.ayar.ust + 3, this.ayar.alt - 3);
+    this.sonX = fizX;
+    this.sonY = fizY;
+    return { x: fizX, y: fizY };
+  }
+
+  _inceKalanlariDok(cx, cy, R, ux, uy, ol) {
+    const i0 = sik(Math.floor((cx - R) / HC), 1, GW - 2), i1 = sik(Math.ceil((cx + R) / HC), 1, GW - 2);
+    const j0 = sik(Math.floor((cy - R) / HC), 1, GH - 2), j1 = sik(Math.ceil((cy + R) / HC), 1, GH - 2);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const c = j * GW + i;
+        if (kazindi[c] || !izin[c]) continue;
+        const komsu = kazindi[c - 1] + kazindi[c + 1] + kazindi[c - GW] + kazindi[c + GW];
+        if (komsu >= 3) {
+          kazindi[c] = 1;
+          if (ol) ol[c] = 1;
+          const px = (i + .5) * HC, py = (j + .5) * HC;
+          const p = [];
+          for (let k = 0; k < 6; k++) {
+            const a = (k / 6) * Math.PI * 2;
+            p.push([px + Math.cos(a) * rast(3.4, 5.2), py + Math.sin(a) * rast(3.4, 5.2)]);
+          }
+          this._poligonOy(p);
+          if (Math.random() < .28) this._pulAt(px, py, ux, uy, 1, 0, 4, 1);
+        }
+      }
+    }
+  }
+
+  _adaKopar(ada, ux, uy, ol, zincirden) {
+    if (ada.koptu) return;
+    ada.koptu = true;
+    this._poligonOy(ada.pts);
+    for (const c of ada.hucreler) {
+      kazindi[c] = 1;
+      if (ol) ol[c] = 1;
+    }
+    this._yaprakUret(ada.pts, ada.x, ada.y, ux * rast(28, 72) + rast(-24, 24), uy * rast(16, 48) - rast(38, 82), true);
+    this._pulAt(ada.x, ada.y, ux, uy, -uy, ux, ada.r * .7, 4);
+    window.HIS?.kabukKopar(zincirden ? .68 : .9);
+
+    // Komşu kabarmış ada çok yakındaysa (ve işin sonuna gelinmediyse) %30 ihtimalle 65ms sonra zincirleme o da atsın
+    const kalanAda = this.adalar.filter(o => !o.koptu).length;
+    if (!zincirden && kalanAda > 6) {
+      for (const kom of this.adalar) {
+        if (!kom.koptu && Math.hypot(kom.x - ada.x, kom.y - ada.y) < (ada.r + kom.r) * 1.04 && Math.random() < .3) {
+          this.zincir.push({ ada: kom, t: .065, ux, uy, ol });
+          break;
+        }
+      }
+    }
+  }
+
+  _seritKopar(x, y, ux, uy, aci, en, boy) {
+    const bx = Math.cos(aci), by = Math.sin(aci);
+    const yariEn = Math.min(32, en * .5), kal = sik(boy * .62, 10, 26);
+    const mx = sik(x + ux * (kal * .35), 14, W - 14);
+    const my = sik(y + uy * (kal * .35), this.ayar.ust + 14, this.ayar.alt - 14);
+    const pts = [];
+    const N = 18, f0 = rast(0, 6.28);
+    for (let k = 0; k < N; k++) {
+      const th = (k / N) * Math.PI * 2;
+      const dalga = 1 + .14 * Math.sin(th * 3 + f0);
+      const c = Math.cos(th) * yariEn * dalga * rast(.82, 1.06);
+      const s = Math.sin(th) * (kal * .56) * dalga * rast(.80, 1.08);
+      pts.push([mx + bx * c + ux * s, my + by * c + uy * s]);
+    }
+    this._yaprakUret(pts, mx, my, ux * rast(24, 65) + rast(-34, 34), uy * rast(15, 50) - rast(30, 74), false);
+  }
+
+  _yaprakUret(pts, cx, cy, vx, vy, buyuk) {
+    if (!this.ayar || this.yapraklar.length >= 26) return;
+    let x0 = W, y0 = VH, x1 = 0, y1 = 0;
+    for (const [px, py] of pts) {
+      if (px < x0) x0 = px;
+      if (px > x1) x1 = px;
+      if (py < y0) y0 = py;
+      if (py > y1) y1 = py;
+    }
+    const pad = 3;
+    x0 = Math.max(0, Math.floor(x0 - pad));
+    y0 = Math.max(0, Math.floor(y0 - pad));
+    x1 = Math.min(W, Math.ceil(x1 + pad));
+    y1 = Math.min(VH, Math.ceil(y1 + pad));
+    const w = x1 - x0, h = y1 - y0;
+    if (w < 6 || h < 6) return;
+
+    const [cv, c] = tv(w * 2, h * 2);
+    c.scale(2, 2);
+    c.beginPath();
+    pts.forEach(([px, py], idx) => c[idx ? 'lineTo' : 'moveTo'](px - x0, py - y0));
+    c.closePath();
+
+    // Kırık astar arka kenarı + gerçek eski kapı/tavan fotoğrafından kesilmiş boya dokusu
+    c.save();
+    c.clip();
+    c.drawImage(this.ayar.eskiIm, -x0, -y0, W, VH);
+    c.restore();
+    c.strokeStyle = 'rgba(244,237,220,.88)';
+    c.lineWidth = 1.25;
+    c.lineJoin = 'bevel';
+    c.stroke();
+
+    const a = this.ayar;
+    const yerY = a.alt < VH - 18 ? rast(a.alt - 4, Math.min(VH - 6, a.alt + 24)) : VH + 48;
+    this.yapraklar.push({
+      cv, w, h,
+      x: x0 + w * .5, y: y0 + h * .5,
+      vx, vy,
+      a: 0, va: rast(-5.5, 5.5),
+      flip: rast(-.35, .35), vflip: rast(5.5, 10.5) * (Math.random() < .5 ? -1 : 1),
+      salinim: rast(0, 6.28),
+      buyuk,
+      yer: yerY,
+      bit: false
+    });
+  }
+
+  _pulAt(x, y, ux, uy, bx, by, L, adet) {
+    for (let k = 0; k < adet && this.pullar.length < 95; k++) {
+      const yan = rast(-L, L);
+      const px = x + bx * yan + ux * rast(0, 5);
+      const py = y + by * yan + uy * rast(0, 5);
+      const rgb = Math.random() < .26 ? [238, 231, 214] : this.renkAl(px, py);
+      this.pullar.push({
+        x: px, y: py,
+        vx: ux * rast(25, 85) + bx * (yan / Math.max(1, L)) * rast(20, 65) + rast(-22, 22),
+        vy: uy * rast(10, 55) - rast(35, 95),
+        r: rast(1.8, 3.8),
+        a: rast(0, 6.28), va: rast(-11, 11),
+        rgb,
+        t: 0
+      });
+    }
+  }
+
+  dongu(dt, hiz, basili) {
+    if (!this.aktif) return;
+
+    // Gecikmeli zincirleme ada patlamaları
+    if (this.zincir.length) {
+      for (const z of this.zincir) {
+        z.t -= dt;
+        if (z.t <= 0 && !z.ada.koptu) this._adaKopar(z.ada, z.ux, z.uy, z.ol, true);
+      }
+      this.zincir = this.zincir.filter(z => z.t > 0 && !z.ada.koptu);
+    }
+
+    if (!basili || hiz < .01) {
+      this.anlikBoya *= Math.max(0, 1 - dt * 14);
+      this.titremeX *= .7;
+      this.titremeY *= .7;
+    }
+    window.HIS?.kaziSes(basili ? hiz : 0, this.anlikBoya, dt);
+
+    // 3B takla atarak ve hava direnciyle süzülerek düşen büyük boya kabukları
+    for (const p of this.yapraklar) {
+      p.vy = Math.min(390, p.vy + 540 * dt);
+      p.vx *= (1 - dt * 1.4);
+      p.salinim += dt * 8.5;
+      p.x += (p.vx + Math.sin(p.salinim) * 26) * dt;
+      p.y += p.vy * dt;
+      p.a += p.va * dt;
+      p.flip += p.vflip * dt;
+      if (p.y >= p.yer) {
+        p.bit = true;
+        if (p.yer < VH) {
+          molozX.save();
+          molozX.translate(p.x, p.yer);
+          molozX.scale(1, .46);
+          molozX.rotate(p.a);
+          molozX.scale(.76, .76);
+          molozX.shadowColor = 'rgba(0,0,0,.45)';
+          molozX.shadowBlur = 4;
+          molozX.shadowOffsetY = 2;
+          molozX.drawImage(p.cv, -p.w * .5, -p.h * .5, p.w, p.h);
+          molozX.restore();
+        }
+        if (Math.random() < .45) window.HIS?.cit(2700 + Math.random() * 1100, .035, .055, 'bandpass');
+      }
+    }
+    if (this.yapraklar.length) this.yapraklar = this.yapraklar.filter(p => !p.bit);
+
+    // Küçük keskin boya kıymıkları / pullar
+    for (const q of this.pullar) {
+      q.t += dt;
+      q.vy += 580 * dt;
+      q.x += q.vx * dt;
+      q.y += q.vy * dt;
+      q.a += q.va * dt;
+    }
+    if (this.pullar.length) this.pullar = this.pullar.filter(q => q.t < 1.35 && q.y < VH + 40);
+  }
+
+  ideal(t, ol) {
+    if (!this.aktif || !this.ayar) return;
+    // Bitiş cilası sırasında kalan adaları ve boyayı kademeli/tam temizle
+    for (const ada of this.adalar) {
+      if (!ada.koptu && (t >= .95 || Math.random() < t * .6)) {
+        ada.koptu = true;
+        this._poligonOy(ada.pts);
+      }
+    }
+    if (t >= .95) {
+      kabukX.clearRect(0, 0, W, VH);
+      kesitX.clearRect(0, 0, W, VH);
+      golgeX.clearRect(0, 0, W, VH);
+      this._poligonOy([[0, this.ayar.ust], [W, this.ayar.ust], [W, this.ayar.alt], [0, this.ayar.alt]]);
+      kazindi.fill(1);
+      if (ol) ol.fill(1);
+    }
+  }
+
+  ciz(g, miniharita) {
+    if (!this.aktif) return;
+
+    // 1. Eski boya kabuğunun alttaki ham ahşaba düşürdüğü net 3B kalınlık gölgesi
+    g.drawImage(golgeCv, 1.5, 2.1, W, VH);
+
+    // 2. Kırılan boyanın 360° tebeşirli beyaz/krem astar kesiti (bulanık silgi yerine keskin katman kalınlığı)
+    g.drawImage(kesitCv, -.65, -.65, W, VH);
+    g.drawImage(kesitCv, .85, .8, W, VH);
+
+    // 3. Kalan eski boya kabuğu
+    g.drawImage(kabukCv, 0, 0, W, VH);
+
+    if (miniharita) return;
+
+    // 4. Yere biriken kabuklar
+    g.drawImage(molozCv, 0, 0, W, VH);
+
+    // 5. Raspa bıçağının tam ağzında toplanıp kıvrılan canlı boya rulosu/şeridi
+    if (this.biriken > 2.2) {
+      const kal = sik(3.2 + this.biriken * .34, 3.2, 13.5);
+      const en = this.kivrimEn;
+      const [r, gr, b] = this.kivrimRenk;
+      const ox = this.sonX + this.sonUx * (2.5 + kal * .38);
+      const oy = this.sonY + this.sonUy * (2.5 + kal * .38);
+      const ruloAci = Math.atan2(this.sonUy, this.sonUx) - Math.PI / 2;
+
+      g.save();
+      g.translate(ox, oy);
+      g.rotate(ruloAci);
+      g.shadowColor = 'rgba(0,0,0,.46)';
+      g.shadowBlur = 4;
+      g.shadowOffsetY = 2;
+
+      const grad = g.createLinearGradient(0, -kal * .6, 0, kal * .6);
+      grad.addColorStop(0, '#f3ecda');
+      grad.addColorStop(.28, `rgb(${Math.min(255, r + 34)},${Math.min(255, gr + 34)},${Math.min(255, b + 34)})`);
+      grad.addColorStop(.72, `rgb(${r},${gr},${b})`);
+      grad.addColorStop(1, `rgb(${Math.max(0, r - 48)},${Math.max(0, gr - 48)},${Math.max(0, b - 48)})`);
+      g.fillStyle = grad;
+      g.beginPath();
+      g.roundRect(-en * .5, -kal * .5, en, kal, kal * .45);
+      g.fill();
+      g.restore();
+    }
+
+    // 6. Havada 3B takla atarak (önü boyalı, arkası tebeşirli astar!) dökülen boya yaprakları
+    for (const p of this.yapraklar) {
+      const fz = Math.cos(p.flip);
+      const sy = Math.max(.15, Math.abs(fz));
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(p.a);
+      g.shadowColor = 'rgba(0,0,0,.38)';
+      g.shadowBlur = 6;
+      g.shadowOffsetY = 5;
+      g.scale(1, sy);
+      g.drawImage(p.cv, -p.w * .5, -p.h * .5, p.w, p.h);
+      if (fz < 0) {
+        // Yaprak havada ters döndüğünde altındaki kırık astar yüzeyi görünür
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = 'rgba(235,227,209,.82)';
+        g.fillRect(-p.w * .5, -p.h * .5, p.w, p.h);
+      }
+      g.restore();
+    }
+
+    // 7. Çıtır boya kıymıkları / pullar
+    for (const q of this.pullar) {
+      g.save();
+      g.translate(q.x, q.y);
+      g.rotate(q.a);
+      g.fillStyle = `rgb(${q.rgb[0]},${q.rgb[1]},${q.rgb[2]})`;
+      g.beginPath();
+      g.moveTo(-q.r, -q.r * .6);
+      g.lineTo(q.r * 1.1, -q.r * .2);
+      g.lineTo(q.r * .5, q.r * .9);
+      g.lineTo(-q.r * .8, q.r * .7);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+  }
+}
+
+window.KAZI = new KaziSistemi();
+})();

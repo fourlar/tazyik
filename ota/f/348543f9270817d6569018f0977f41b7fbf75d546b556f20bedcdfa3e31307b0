@@ -1,0 +1,717 @@
+// Sürekli Maskeleme Bandı Çekme + Tek Tıkla Priz Bantlama + 3B Kıvrılan ASMR Bant Soyma
+(() => {
+'use strict';
+
+const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+function buildPolyline(pts) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  return { pts, cum, len: Math.max(1, cum[cum.length - 1]) };
+}
+
+function sampleAt(poly, u) {
+  const s = Math.max(0, Math.min(1, u)) * poly.len;
+  const { pts, cum } = poly;
+  for (let i = 1; i < pts.length; i++) {
+    if (s <= cum[i] || i === pts.length - 1) {
+      const seg = Math.max(1e-4, cum[i] - cum[i - 1]);
+      const t = Math.max(0, Math.min(1, (s - cum[i - 1]) / seg));
+      const p0 = pts[i - 1], p1 = pts[i];
+      const dx = p1.x - p0.x, dy = p1.y - p0.y;
+      const l = Math.hypot(dx, dy) || 1;
+      return { x: p0.x + dx * t, y: p0.y + dy * t, tx: dx / l, ty: dy / l };
+    }
+  }
+  return { x: pts[0].x, y: pts[0].y, tx: 1, ty: 0 };
+}
+
+function projectOnPoly(poly, x, y) {
+  const { pts, cum, len } = poly;
+  let bestD = 1e9, bestU = 0, bestPt = pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy || 1;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / l2));
+    const px = a.x + dx * t, py = a.y + dy * t;
+    const d = Math.hypot(x - px, y - py);
+    if (d < bestD) {
+      bestD = d;
+      bestU = (cum[i - 1] + Math.sqrt(l2) * t) / len;
+      bestPt = { x: px, y: py };
+    }
+  }
+  return { d: bestD, u: bestU, pt: bestPt };
+}
+
+function slicePoly(poly, u0, u1) {
+  const a = Math.max(0, Math.min(1, u0));
+  const b = Math.max(0, Math.min(1, u1));
+  if (b - a < 0.002) return [];
+  const out = [sampleAt(poly, a)];
+  const { pts, cum, len } = poly;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const u = cum[i] / len;
+    if (u > a && u < b) out.push({ x: pts[i].x, y: pts[i].y });
+  }
+  out.push(sampleAt(poly, b));
+  return out;
+}
+
+class BantSistemi {
+  constructor() {
+    this.strips = [];
+    this.patches = [];
+    this.active = null;
+    this.sparkles = [];
+    this.flying = [];
+    this.dirtyMask = true;
+  }
+
+  odaKur(W, TAVAN, SUPUR, ZEMIN, BANT, NES) {
+    const defs = [];
+    const outlets = [];
+
+    // 1. Tavan kenarı şeridi
+    defs.push({ id: 'tavan', width: 20, pts: [{ x: 0, y: TAVAN - 10 }, { x: W, y: TAVAN - 10 }] });
+
+    // 2. Süpürgelik / lambri şeritleri (kapılarda bölünür)
+    let x0 = 0;
+    const hSup = Math.min(24, Math.max(12, ZEMIN - SUPUR));
+    const kapilar = [...NES.filter(n => n.t === 4).sort((a, b) => a.x - b.x), { x: W, w: 0 }];
+    for (const k of kapilar) {
+      if (k.x - x0 > 8) {
+        defs.push({ id: 'supur-' + x0, width: hSup, pts: [{ x: x0, y: SUPUR + hSup / 2 }, { x: k.x, y: SUPUR + hSup / 2 }] });
+      }
+      x0 = k.x + k.w;
+    }
+
+    // 3. Pencere, denizlik, kapı ve tek tık prizler
+    NES.forEach((n, idx) => {
+      const { x, y, w, h } = n;
+      if (n.t === 5) {
+        outlets.push({ id: 'priz-' + idx, x, y, w, h, y0: !!n.y0 });
+      } else if (h <= BANT) {
+        const sw = Math.max(6, h);
+        defs.push({ id: 'denizlik-' + idx, width: sw, pts: [{ x, y: y + h / 2 }, { x: x + w, y: y + h / 2 }] });
+      } else if (n.t === 3) {
+        defs.push({ id: `p${idx}-a`, width: BANT, pts: [{ x, y: y + h - BANT / 2 }, { x: x + w, y: y + h - BANT / 2 }] });
+        if (n.kemer) {
+          const [cx, cy, r] = n.kemer, rIn = Math.max(8, r - BANT / 2);
+          const ax0 = Math.max(x + (x > 2 ? BANT / 2 : 0), cx - rIn);
+          const ax1 = Math.min(x + w - (x + w < W - 2 ? BANT / 2 : 0), cx + rIn);
+          const kemerPts = [];
+          for (let k = 0; k <= 16; k++) {
+            const px = ax0 + (ax1 - ax0) * (k / 16), dx = Math.max(-rIn, Math.min(rIn, px - cx));
+            kemerPts.push({ x: px, y: cy - Math.sqrt(Math.max(0, rIn * rIn - dx * dx)) });
+          }
+          defs.push({ id: `p${idx}-u`, width: BANT, pts: kemerPts });
+          if (x > 2 && y + h - cy > 8) defs.push({ id: `p${idx}-l`, width: BANT, pts: [{ x: x + BANT / 2, y: cy }, { x: x + BANT / 2, y: y + h }] });
+          if (x + w < W - 2 && y + h - cy > 8) defs.push({ id: `p${idx}-r`, width: BANT, pts: [{ x: x + w - BANT / 2, y: cy }, { x: x + w - BANT / 2, y: y + h }] });
+        } else if (n.eyik) {
+          const [ex0, ey0, qx, qy, ex1, ey1] = n.eyik, eyikPts = [];
+          for (let k = 0; k <= 14; k++) {
+            const t = k / 14, u = 1 - t;
+            eyikPts.push({ x: u * u * ex0 + 2 * u * t * qx + t * t * ex1, y: u * u * ey0 + 2 * u * t * qy + t * t * ey1 + BANT / 2 });
+          }
+          defs.push({ id: `p${idx}-u`, width: BANT, pts: eyikPts });
+          if (x > 2) defs.push({ id: `p${idx}-l`, width: BANT, pts: [{ x: x + BANT / 2, y: ey0 }, { x: x + BANT / 2, y: y + h }] });
+          if (x + w < W - 2) defs.push({ id: `p${idx}-r`, width: BANT, pts: [{ x: x + w - BANT / 2, y: ey1 }, { x: x + w - BANT / 2, y: y + h }] });
+        } else {
+          defs.push({ id: `p${idx}-u`, width: BANT, pts: [{ x, y: y + BANT / 2 }, { x: x + w, y: y + BANT / 2 }] });
+          if (x > 2) defs.push({ id: `p${idx}-l`, width: BANT, pts: [{ x: x + BANT / 2, y }, { x: x + BANT / 2, y: y + h }] });
+          if (x + w < W - 2) defs.push({ id: `p${idx}-r`, width: BANT, pts: [{ x: x + w - BANT / 2, y }, { x: x + w - BANT / 2, y: y + h }] });
+        }
+      } else if (n.t === 4) {
+        defs.push({ id: `k${idx}-u`, width: BANT, pts: [{ x, y: y + BANT / 2 }, { x: x + w, y: y + BANT / 2 }] });
+        if (x > 2) defs.push({ id: `k${idx}-l`, width: BANT, pts: [{ x: x + BANT / 2, y }, { x: x + BANT / 2, y: ZEMIN }] });
+        if (x + w < W - 2) defs.push({ id: `k${idx}-r`, width: BANT, pts: [{ x: x + w - BANT / 2, y }, { x: x + w - BANT / 2, y: ZEMIN }] });
+      }
+    });
+
+    this.strips = defs.map(d => ({
+      id: d.id,
+      width: d.width || BANT,
+      poly: buildPolyline(d.pts),
+      startU: 0,
+      endU: 0,
+      applied: false,
+      peeled: false
+    }));
+    this.patches = outlets.map(o => ({
+      ...o,
+      applied: false,
+      peeled: false
+    }));
+    this.active = null;
+    this.sparkles = [];
+    this.flying = [];
+    this.dirtyMask = true;
+  }
+
+  toplamN() {
+    return this.strips.length + this.patches.length;
+  }
+
+  // Bant aşamasında kaç kenar/priz bantlandı (soyulmuş olanlar da daha önce bantlandığı için sayılır)
+  takilanN() {
+    return this.strips.filter(s => s.applied || s.peeled).length +
+           this.patches.filter(p => p.applied || p.peeled).length;
+  }
+
+  // Duvarda hâlâ sökülmemiş kaç bant var (kısmi çekilmiş şeritler dahil)
+  duvardaN() {
+    return this.strips.filter(s => !s.peeled && (s.endU - s.startU) > 0.02).length +
+           this.patches.filter(p => p.applied && !p.peeled).length;
+  }
+
+  hepsiBantla() {
+    for (const s of this.strips) { s.startU = 0; s.endU = 1; s.applied = true; s.peeled = false; }
+    for (const p of this.patches) { p.applied = true; p.peeled = false; }
+    this.dirtyMask = true;
+  }
+
+  hepsiSok(cb = {}) {
+    for (const p of this.patches) {
+      if (p.applied && !p.peeled) {
+        p.peeled = true;
+        cb.onClearRect?.(p.x, p.y, p.w, p.h);
+      }
+    }
+    for (const s of this.strips) {
+      if (!s.peeled && (s.endU - s.startU) > 0.01) {
+        const pts = slicePoly(s.poly, s.startU, s.endU);
+        if (pts.length >= 2) cb.onClearBand?.(pts, s.width);
+        s.startU = 0; s.endU = 0; s.peeled = true;
+      }
+    }
+    this.dirtyMask = true;
+  }
+
+  indir(mod, wx, wy, kz = 1, cb = {}) {
+    const tol = 32 / Math.sqrt(kz);
+    const H = window.HIS;
+
+    if (mod === 'bant') {
+      // 1. Prizlere tek tıkla anında bant!
+      for (const p of this.patches) {
+        if (p.applied && !p.peeled) continue;
+        const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+        if (Math.hypot(wx - cx, wy - cy) < Math.max(p.w, p.h) * 0.85 + 14 / Math.sqrt(kz)) {
+          p.applied = true;
+          p.peeled = false;
+          this.dirtyMask = true;
+          H?.tapeSnap();
+          this._parilti(cx, cy, 7, '#ffe07d');
+          return true;
+        }
+      }
+
+      // 2. En yakın şerit kılavuzu
+      return this._seritYakalaBant(wx, wy, tol);
+    }
+
+    if (mod === 'sok') {
+      // 1. Priz bandına tek tıkla anında sök!
+      for (const p of this.patches) {
+        if (!p.applied || p.peeled) continue;
+        const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+        if (Math.hypot(wx - cx, wy - cy) < Math.max(p.w, p.h) * 0.85 + 16 / Math.sqrt(kz)) {
+          p.peeled = true;
+          this.dirtyMask = true;
+          cb.onClearRect?.(p.x, p.y, p.w, p.h);
+          this.flying.push({ x: cx, y: cy, vx: (Math.random() - .5) * 80, vy: -95, rot: .2, vrot: 7, t: 0, w: p.h });
+          this._parilti(cx, cy, 8, '#ffe066');
+          H?.peelDone();
+          return true;
+        }
+      }
+
+      // 2. Uzun şeritleri ucundan veya üstünden yakalayıp 3B kıvrımlı soy!
+      return this._seritYakalaSok(wx, wy, tol * 1.3);
+    }
+    return false;
+  }
+
+  _seritYakalaBant(wx, wy, tol) {
+    let best = null, bestD = tol;
+    for (const s of this.strips) {
+      if (s.applied || s.peeled) continue;
+      const pr = projectOnPoly(s.poly, wx, wy);
+      if (pr.d < bestD) { bestD = pr.d; best = { s, pr }; }
+    }
+    if (!best) return false;
+    const { s, pr } = best;
+    let dir = 1;
+    if ((s.endU - s.startU) < 0.02) {
+      const fromEnd = pr.u > 0.5;
+      s.startU = fromEnd ? 1 : 0;
+      s.endU = fromEnd ? 1 : 0;
+      dir = fromEnd ? -1 : 1;
+    } else {
+      dir = s.startU === 0 ? 1 : -1;
+    }
+    this.active = { strip: s, mode: 'apply', dir, fingerX: wx, fingerY: wy, speed: 0 };
+    this._ilerletBant(wx, wy, 0.016, true);
+    return true;
+  }
+
+  _seritYakalaSok(wx, wy, tol) {
+    let best = null, bestD = tol;
+    for (const s of this.strips) {
+      if (s.peeled || (s.endU - s.startU) < 0.02) continue;
+      const pStart = sampleAt(s.poly, s.startU);
+      const pEnd = sampleAt(s.poly, s.endU);
+      const dStart = Math.hypot(wx - pStart.x, wy - pStart.y);
+      const dEnd = Math.hypot(wx - pEnd.x, wy - pEnd.y);
+      const pr = projectOnPoly(s.poly, wx, wy);
+      const d = Math.min(dStart, dEnd, pr.d + 4);
+      if (d < bestD) {
+        bestD = d;
+        const dir = dEnd < dStart ? -1 : 1;
+        best = { s, dir };
+      }
+    }
+    if (!best) return false;
+    this.active = { strip: best.s, mode: 'peel', dir: best.dir, fingerX: wx, fingerY: wy, speed: 0 };
+    window.HIS?.cit(1600, .06, .13, 'bandpass', 'light');
+    return true;
+  }
+
+  oynat(mod, wx, wy, kz = 1, dt = .016, cb = {}) {
+    const H = window.HIS;
+    // Sürüklerken prizin üstünden geçilirse priz de otomatik bantlanır / sökülür
+    if (mod === 'bant') {
+      for (const p of this.patches) {
+        if (!p.applied) {
+          const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+          if (Math.hypot(wx - cx, wy - cy) < Math.max(p.w, p.h) * 0.75 + 10) {
+            p.applied = true; p.peeled = false; this.dirtyMask = true;
+            H?.tapeSnap(); this._parilti(cx, cy, 6, '#ffe07d');
+          }
+        }
+      }
+    } else if (mod === 'sok') {
+      for (const p of this.patches) {
+        if (p.applied && !p.peeled) {
+          const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
+          if (Math.hypot(wx - cx, wy - cy) < Math.max(p.w, p.h) * 0.75 + 10) {
+            p.peeled = true; this.dirtyMask = true;
+            cb.onClearRect?.(p.x, p.y, p.w, p.h);
+            this.flying.push({ x: cx, y: cy, vx: (Math.random() - .5) * 80, vy: -95, rot: .2, vrot: 7, t: 0, w: p.h });
+            this._parilti(cx, cy, 6, '#ffe066');
+            H?.peelDone();
+          }
+        }
+      }
+    }
+
+    if (!this.active) {
+      const tol = 28 / Math.sqrt(kz);
+      if (mod === 'bant') this._seritYakalaBant(wx, wy, tol);
+      else if (mod === 'sok') this._seritYakalaSok(wx, wy, tol * 1.2);
+      return;
+    }
+
+    this.active.fingerX = wx;
+    this.active.fingerY = wy;
+    if (this.active.mode === 'apply') this._ilerletBant(wx, wy, dt, false);
+    else this._ilerletSok(wx, wy, dt, cb);
+  }
+
+  _ilerletBant(wx, wy, dt, ilk) {
+    const H = window.HIS;
+    const a = this.active, s = a.strip;
+    const pr = projectOnPoly(s.poly, wx, wy);
+    const eski = s.endU - s.startU;
+    const minAdim = ilk ? Math.min(0.26, 26 / s.poly.len) : 0.04;
+    if (a.dir > 0) {
+      s.startU = 0;
+      s.endU = Math.max(s.endU, Math.min(1, Math.max(pr.u + 0.04, minAdim)));
+    } else {
+      s.endU = 1;
+      s.startU = Math.min(s.startU, Math.max(0, Math.min(pr.u - 0.04, 1 - minAdim)));
+    }
+    const deltaPx = Math.abs((s.endU - s.startU) - eski) * s.poly.len;
+    a.speed = deltaPx / Math.max(0.008, dt);
+    if (!ilk) H?.bantSes(a.speed / 360, true, dt);
+    if (deltaPx > 0.15) this.dirtyMask = true;
+
+    if ((s.endU - s.startU) >= 0.90) {
+      s.startU = 0; s.endU = 1; s.applied = true;
+      this.dirtyMask = true;
+      H?.tapeSnap();
+      H?.bantSes(0, true, dt);
+      const uc = sampleAt(s.poly, a.dir > 0 ? 1 : 0);
+      this._parilti(uc.x, uc.y, 7, '#ffe07d');
+      this.active = null;
+    }
+  }
+
+  _ilerletSok(wx, wy, dt, cb) {
+    const H = window.HIS;
+    const a = this.active, s = a.strip;
+    const pr = projectOnPoly(s.poly, wx, wy);
+    const onceU = a.dir > 0 ? s.startU : s.endU;
+    let yeniU = onceU;
+
+    if (a.dir > 0) {
+      yeniU = Math.max(s.startU, Math.min(s.endU, pr.u));
+      s.startU = yeniU;
+    } else {
+      yeniU = Math.min(s.endU, Math.max(s.startU, pr.u));
+      s.endU = yeniU;
+    }
+
+    const deltaPx = Math.abs(yeniU - onceU) * s.poly.len;
+    a.speed = deltaPx / Math.max(0.008, dt);
+    H?.bantSes(a.speed / 330, false, dt);
+
+    if (deltaPx > 0.35) {
+      this.dirtyMask = true;
+      const pts = slicePoly(s.poly, Math.min(onceU, yeniU), Math.max(onceU, yeniU));
+      if (pts.length >= 2) cb.onClearBand?.(pts, s.width);
+      const nokta = sampleAt(s.poly, yeniU);
+      if (Math.random() < 0.45) this._parilti(nokta.x, nokta.y, 1, '#fff6cc');
+    }
+
+    if ((s.endU - s.startU) <= 0.10) {
+      const kalan = slicePoly(s.poly, s.startU, s.endU);
+      if (kalan.length >= 2) cb.onClearBand?.(kalan, s.width);
+      const uc = sampleAt(s.poly, a.dir > 0 ? s.endU : s.startU);
+      s.startU = 0; s.endU = 0; s.peeled = true;
+      this.dirtyMask = true;
+      this.flying.push({
+        x: uc.x, y: uc.y,
+        vx: (wx - uc.x) * 2 + (Math.random() - .5) * 60,
+        vy: -90 - Math.random() * 60,
+        rot: Math.random() * 3, vrot: (Math.random() - .5) * 9,
+        t: 0, w: s.width
+      });
+      this._parilti(uc.x, uc.y, 11, '#ffe066');
+      H?.peelDone();
+      H?.bantSes(0, false, dt);
+      this.active = null;
+    }
+  }
+
+  birak(cb = {}) {
+    const H = window.HIS;
+    if (!this.active) { H?.bantSes(0, false, .016); return; }
+    const a = this.active, s = a.strip;
+    // Kısa şeride dokunulduğunda veya %76'sı çekildiğinde tamamla
+    if (a.mode === 'apply' && ((s.endU - s.startU) >= 0.78 || (s.poly.len <= 85 && (s.endU - s.startU) >= 0.22))) {
+      s.startU = 0; s.endU = 1; s.applied = true; this.dirtyMask = true; H?.tapeSnap();
+    } else if (a.mode === 'peel' && ((s.endU - s.startU) <= 0.22 || (s.poly.len <= 85 && (s.endU - s.startU) <= 0.75))) {
+      const kalan = slicePoly(s.poly, s.startU, s.endU);
+      if (kalan.length >= 2) cb.onClearBand?.(kalan, s.width);
+      s.startU = 0; s.endU = 0; s.peeled = true; this.dirtyMask = true; H?.peelDone();
+    }
+    H?.bantSes(0, false, .016);
+    this.active = null;
+  }
+
+  _parilti(x, y, adet, renk) {
+    for (let i = 0; i < adet; i++) {
+      const aci = Math.random() * Math.PI * 2;
+      const hiz = 24 + Math.random() * 64;
+      this.sparkles.push({
+        x, y, vx: Math.cos(aci) * hiz, vy: Math.sin(aci) * hiz - 14,
+        r: 1.8 + Math.random() * 2.3, t: 0, max: .34 + Math.random() * .26, color: renk
+      });
+    }
+  }
+
+  dongu(dt) {
+    for (const sp of this.sparkles) {
+      sp.t += dt; sp.x += sp.vx * dt; sp.y += sp.vy * dt;
+      sp.vx *= .92; sp.vy *= .92;
+    }
+    if (this.sparkles.length) this.sparkles = this.sparkles.filter(sp => sp.t < sp.max);
+
+    for (const f of this.flying) {
+      f.t += dt; f.vy += 430 * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vrot * dt;
+    }
+    if (this.flying.length) this.flying = this.flying.filter(f => f.t < .75);
+  }
+
+  maskeCiz(mctx, olcek = 1) {
+    mctx.save();
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.clearRect(0, 0, mctx.canvas.width, mctx.canvas.height);
+    mctx.scale(olcek, olcek);
+    mctx.fillStyle = '#fff';
+    mctx.strokeStyle = '#fff';
+    mctx.lineCap = 'butt';
+    mctx.lineJoin = 'round';
+    for (const p of this.patches) {
+      if (!p.applied || p.peeled) continue;
+      if (p.y0) {
+        mctx.beginPath();
+        mctx.ellipse(p.x + p.w / 2, p.y + p.h / 2, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
+        mctx.fill();
+      } else {
+        mctx.fillRect(p.x, p.y, p.w, p.h);
+      }
+    }
+    for (const s of this.strips) {
+      if (s.peeled || (s.endU - s.startU) < 0.01) continue;
+      const pts = slicePoly(s.poly, s.startU, s.endU);
+      if (pts.length < 2) continue;
+      mctx.lineWidth = s.width;
+      mctx.beginPath();
+      mctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) mctx.lineTo(pts[i].x, pts[i].y);
+      mctx.stroke();
+    }
+    mctx.restore();
+    this.dirtyMask = false;
+  }
+
+  altCiz(g) {
+    g.save();
+    g.lineCap = 'butt';
+    g.lineJoin = 'round';
+    for (const p of this.patches) {
+      if (!p.applied || p.peeled) continue;
+      g.fillStyle = 'rgba(40,28,12,0.24)';
+      g.beginPath();
+      if (p.y0) g.ellipse(p.x + p.w / 2 + .8, p.y + p.h / 2 + 1, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
+      else g.roundRect(p.x + .8, p.y + 1, p.w, p.h, 2.5);
+      g.fill();
+
+      g.fillStyle = '#e8d490';
+      g.strokeStyle = 'rgba(110,88,38,0.45)';
+      g.lineWidth = 1;
+      g.beginPath();
+      if (p.y0) g.ellipse(p.x + p.w / 2, p.y + p.h / 2, p.w / 2, p.h / 2, 0, 0, Math.PI * 2);
+      else g.roundRect(p.x, p.y, p.w, p.h, 2.5);
+      g.fill();
+      g.stroke();
+    }
+    for (const s of this.strips) {
+      if (s.peeled || (s.endU - s.startU) < 0.01) continue;
+      const pts = slicePoly(s.poly, s.startU, s.endU);
+      if (pts.length < 2) continue;
+      g.strokeStyle = 'rgba(40,28,12,0.22)';
+      g.lineWidth = s.width + 1.4;
+      g.beginPath();
+      g.moveTo(pts[0].x, pts[0].y + .8);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y + .8);
+      g.stroke();
+
+      g.strokeStyle = '#e6d28e';
+      g.lineWidth = s.width;
+      g.beginPath();
+      g.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+      g.stroke();
+
+      g.strokeStyle = 'rgba(255,250,235,0.36)';
+      g.lineWidth = s.width * 0.42;
+      g.setLineDash([2, 4]);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    g.restore();
+  }
+
+  ustCiz(g, alet, zaman, boyaRgb) {
+    g.save();
+    if (alet === 'bant') {
+      const nabiz = 0.55 + 0.35 * Math.sin(zaman * 5);
+      for (const p of this.patches) {
+        if (p.applied && !p.peeled) continue;
+        g.fillStyle = `rgba(255,198,26,${0.56 * nabiz})`;
+        g.strokeStyle = '#3a2a1c';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        if (p.y0) g.ellipse(p.x + p.w / 2, p.y + p.h / 2, p.w / 2 + 1, p.h / 2 + 1, 0, 0, Math.PI * 2);
+        else g.roundRect(p.x - 1, p.y - 1, p.w + 2, p.h + 2, 4);
+        g.fill();
+        g.stroke();
+      }
+      for (const s of this.strips) {
+        if (s.applied || s.peeled) continue;
+        const pts = s.poly.pts;
+        g.save();
+        g.strokeStyle = `rgba(255,198,26,${0.44 * nabiz})`;
+        g.lineWidth = s.width;
+        g.lineCap = 'butt';
+        g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+        g.stroke();
+
+        g.strokeStyle = 'rgba(58,42,28,0.65)';
+        g.lineWidth = 1.5;
+        g.setLineDash([6, 6]);
+        g.lineDashOffset = -zaman * 22;
+        g.stroke();
+        g.setLineDash([]);
+        g.restore();
+      }
+    }
+
+    if (alet === 'sok') {
+      const p = 0.5 + 0.5 * Math.sin(zaman * 6);
+      for (const pa of this.patches) {
+        if (!pa.applied || pa.peeled) continue;
+        const cx = pa.x + pa.w / 2, cy = pa.y + pa.h / 2;
+        g.fillStyle = `rgba(255,198,26,${0.86 + 0.14 * p})`;
+        g.strokeStyle = '#3a2a1c';
+        g.lineWidth = 1.7;
+        g.beginPath();
+        g.arc(cx, cy, 7.5 + p * 2, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+      for (const s of this.strips) {
+        if (s.peeled || (s.endU - s.startU) < 0.03) continue;
+        if (this.active && this.active.strip === s) continue;
+        for (const u of [s.startU, s.endU]) {
+          const pt = sampleAt(s.poly, u);
+          g.save();
+          g.translate(pt.x, pt.y);
+          g.fillStyle = `rgba(255,198,26,${0.85 + 0.15 * p})`;
+          g.strokeStyle = '#3a2a1c';
+          g.lineWidth = 1.7;
+          g.beginPath();
+          g.arc(0, 0, 6.8 + p * 2, 0, Math.PI * 2);
+          g.fill();
+          g.stroke();
+          g.fillStyle = '#fffaf0';
+          g.beginPath();
+          g.arc(-1.4, -1.4, 2, 0, Math.PI * 2);
+          g.fill();
+          g.restore();
+        }
+      }
+    }
+
+    // Kılavuzda dönen bant rulosu
+    if (this.active && this.active.mode === 'apply') {
+      const a = this.active, s = a.strip;
+      const head = sampleAt(s.poly, a.dir > 0 ? s.endU : s.startU);
+      g.save();
+      g.translate(head.x, head.y);
+      g.shadowColor = 'rgba(0,0,0,0.35)';
+      g.shadowBlur = 8;
+      g.shadowOffsetY = 4;
+      g.fillStyle = '#e7d28d';
+      g.strokeStyle = '#3a2a1c';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(0, 0, 14.5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#8b5e34';
+      g.beginPath();
+      g.arc(0, 0, 7.2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#2d241d';
+      g.beginPath();
+      g.arc(0, 0, 5, 0, Math.PI * 2);
+      g.fill();
+      g.restore();
+    }
+
+    // 3B Kıvrılan ASMR Bant Soyma Şeridi
+    if (this.active && this.active.mode === 'peel') {
+      const a = this.active, s = a.strip;
+      const frontU = a.dir > 0 ? s.startU : s.endU;
+      const front = sampleAt(s.poly, frontU);
+      const peeledLen = Math.min(130, (a.dir > 0 ? s.startU : 1 - s.endU) * s.poly.len);
+
+      const dx = a.fingerX - front.x, dy = a.fingerY - front.y;
+      const fd = Math.hypot(dx, dy) || 1;
+      const pullLen = Math.max(22, Math.min(peeledLen + 26, Math.max(fd, 34)));
+      const ux = dx / fd, uy = dy / fd;
+      const tipX = front.x + ux * pullLen, tipY = front.y + uy * pullLen;
+      const cx = (front.x + tipX) * .5 - uy * 12;
+      const cy = (front.y + tipY) * .5 + ux * 12 - 8;
+
+      g.save();
+      g.strokeStyle = 'rgba(20,14,8,0.28)';
+      g.lineWidth = s.width * 1.05;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(front.x + 3, front.y + 5);
+      g.quadraticCurveTo(cx + 5, cy + 9, tipX + 7, tipY + 12);
+      g.stroke();
+
+      const grad = g.createLinearGradient(front.x, front.y, tipX, tipY);
+      grad.addColorStop(0, '#cfc085');
+      grad.addColorStop(0.28, '#fff7dc');
+      grad.addColorStop(0.75, '#f4e8ba');
+      grad.addColorStop(1, '#dfd09a');
+      g.strokeStyle = grad;
+      g.lineWidth = s.width;
+      g.beginPath();
+      g.moveTo(front.x, front.y);
+      g.quadraticCurveTo(cx, cy, tipX, tipY);
+      g.stroke();
+
+      if (boyaRgb) {
+        g.strokeStyle = `rgba(${boyaRgb[0]},${boyaRgb[1]},${boyaRgb[2]},0.65)`;
+        g.lineWidth = 2.6;
+        g.beginPath();
+        g.moveTo(front.x, front.y);
+        g.quadraticCurveTo(cx - uy * 3, cy + ux * 3, tipX - uy * 3, tipY + ux * 3);
+        g.stroke();
+      }
+
+      const nx = -front.ty * (s.width * .52), ny = front.tx * (s.width * .52);
+      g.strokeStyle = 'rgba(255,255,255,0.85)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(front.x - nx, front.y - ny);
+      g.lineTo(front.x + nx, front.y + ny);
+      g.stroke();
+
+      g.fillStyle = '#e7d598';
+      g.strokeStyle = 'rgba(58,42,28,0.45)';
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.ellipse(tipX, tipY, s.width * .55, 5.5, Math.atan2(uy, ux) + Math.PI / 2, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    for (const f of this.flying) {
+      g.save();
+      g.globalAlpha = Math.max(0, 1 - f.t / .75);
+      g.translate(f.x, f.y);
+      g.rotate(f.rot);
+      g.fillStyle = '#f3e4aa';
+      g.strokeStyle = 'rgba(58,42,28,0.35)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.roundRect(-14, -f.w * .4, 28, f.w * .8, 4);
+      g.fill();
+      g.stroke();
+      g.restore();
+    }
+
+    for (const sp of this.sparkles) {
+      const a = 1 - sp.t / sp.max;
+      g.fillStyle = sp.color;
+      g.globalAlpha = a;
+      const r = sp.r * a;
+      g.beginPath();
+      g.moveTo(sp.x, sp.y - r * 1.5);
+      g.lineTo(sp.x + r * .5, sp.y);
+      g.lineTo(sp.x, sp.y + r * 1.5);
+      g.lineTo(sp.x - r * .5, sp.y);
+      g.closePath();
+      g.fill();
+    }
+    g.restore();
+  }
+}
+
+window.BANT = new BantSistemi();
+})();
