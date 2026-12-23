@@ -1,0 +1,152 @@
+// Ustanın ana ekranı: kesiti görünen harap binalar. Her oda bir iştir; teslim edilen oda yenilenmiş hâliyle görünür.
+// Her binanın iki görseli aynı karedir (g/<ad>-eski.jpg, g/<ad>-yeni.jpg, 900×1505 ölçüsünde). Yenilenen oda, yeni görselden o odanın kutusuyla kesilir.
+(() => {
+'use strict';
+const W = 900, H = 1505, Y = [140, 360, 579, 798, 1014, 1230, 1453], SOL = [100, 450], SAG = [450, 803];
+const CATI = [[100, 358], [100, 228], [150, 235], [290, 180], [300, 150], [605, 150], [612, 180], [755, 240], [803, 228], [803, 358]]; // çatı katının duvarı kirişlerin altında kalır
+const kt = (kat, yan) => [yan[0], Y[kat], yan[1], Y[kat + 1]];
+// oda: iş anahtarı → [odanın adı, [sol, üst, sağ, alt], varsa kesim çokgeni]
+const BINA = [
+  { ad: 'Umut Apartmanı', g: 'apt', don: 'Apartmana dön', bitti: 'Bitti! Sokağın en güzeli.', oda: { cocuk: ['Çocuk odası', [100, 230, 803, 360], CATI], calisma: ['Çalışma odası', kt(1, SOL)], balkon: ['Balkonlu oda', kt(1, SAG)], kagit: ['Duvar kağıdı', kt(2, SOL)], yatak: ['Küçük salon', kt(2, SAG)], parke: ['Eski parke', kt(3, SOL)], salon: ['Büyük salon', kt(3, SAG)], harap: ['Harap duvar', kt(4, SOL)], fayans: ['Mutfak fayansı', kt(4, SAG)], kapi: ['Giriş kapısı', kt(5, SOL)], koy: ['Taş oda', kt(5, SAG)] } },
+  { ad: 'Çınar Köşkü', g: 'kosk', dis: 1, don: 'Köşke dön', bitti: 'Bitti! Köşk yüz yıl gençleşti.', oda: { tavan: ['Çatlak tavan', [157, 226, 743, 612]], balik: ['Muşamba zemin', [157, 634, 743, 1009]], banyo: ['Pembe banyo', [157, 1030, 743, 1396]] } }, ...BINALAR.bina ]; // dis: bütün odalar bitince binanın dışı da yenilenir
+let A = null, acik = false, el = null, zmn = 0, no = 0;
+const $ = id => document.getElementById(id), yz = (v, t) => (v / t * 100).toFixed(3) + '%', hepsi = BINA.flatMap(b => Object.keys(b.oda)), binaNo = k => BINA.findIndex(b => b.oda[k]), odaAd = k => BINA[binaNo(k)].oda[k][0];
+const kesim = ([, [x0, y0, x1, y1], c]) => c ? `polygon(${c.map(([x, y]) => yz(x, W) + ' ' + yz(y, H)).join()})` : `inset(${yz(y0, H)} ${yz(W - x1, W)} ${yz(H - y1, H)} ${yz(x0, W)})`;
+
+function kabaKartGuncelle() {
+  if (!window.KABA || !$('evKabaKart')) return;
+  const oz = window.KABA.ozet();
+  const metin = {
+    en:'Clients|Buy & sell|New|Renovate a home|Buy · Renovate · Sell|Open',
+    de:'Aufträge|Hausverkauf|Neu|Haus sanieren|Kaufen · Sanieren · Verkaufen|Start',
+    es:'Clientes|Compraventa|Nuevo|Reforma una casa|Compra · Renueva · Vende|Abrir',
+    fr:'Clients|Achat-vente|Nouveau|Rénover une maison|Acheter · Rénover · Vendre|Ouvrir',
+    pt:'Clientes|Compra e venda|Novo|Renove uma casa|Compre · Renove · Venda|Abrir',
+    ru:'Заказы|Перепродажа|Новое|Ремонт дома|Купи · Обнови · Продай|Войти',
+    id:'Klien|Jual beli|Baru|Renovasi rumah|Beli · Renovasi · Jual|Buka',
+    hi:'ग्राहक|खरीद और बिक्री|नया|घर की मरम्मत|खरीदें · सुधारें · बेचें|खोलें',
+    ja:'依頼|住宅売買|新着|家を改装|購入・改装・売却|開く',
+    ko:'의뢰|주택 매매|신규|집 수리|구입 · 수리 · 판매|열기',
+    zh:'客户|房屋买卖|新|翻新房屋|购买 · 翻新 · 出售|进入',
+    ar:'العملاء|بيع وشراء|جديد|ترميم منزل|اشترِ · رمّم · بع|فتح'
+  }[window.DIL?.kod]?.split('|');
+  if(metin){
+    const [is,sat,yeni,ev,acikla,ac]=metin;
+    document.querySelector('.evModBtn.aktif span').textContent=is;
+    document.querySelector('#evModYapSat span').textContent=sat;
+    document.querySelector('#evKabaMetin b').textContent=ev;
+    document.querySelector('#evKabaGorsel i').textContent=sat;
+    $('evKabaYeni').textContent='★ '+sat;
+    $('evKabaBilgi').setAttribute('aria-label',ev);
+    $('evKabaUstEtiket').textContent=acikla;
+    $('evKabaAlt').textContent=oz.altYazi.match(/[0-9]+\/[0-9]+/)?.[0] || (oz.ustEtiket==='SATIŞA HAZIR'?'✓ × 3':(oz.altYazi.includes('248B')?'₺ 248 000':'₺ 148 000'));
+    $('evKabaEylem').textContent=ac+' ›';
+    $('evModYapSatRozet').textContent=oz.sekmeYesil?'✓':yeni;
+    return;
+  }
+  if ($('evKabaUstEtiket')) $('evKabaUstEtiket').textContent = oz.ustEtiket || 'KENDİ EVİNİ AL · YENİLE · KÂRLA SAT';
+  if ($('evKabaAlt')) $('evKabaAlt').textContent = oz.altYazi;
+  if ($('evKabaEylem')) $('evKabaEylem').textContent = oz.etiket;
+  if ($('evModYapSatRozet')) {
+    $('evModYapSatRozet').textContent = oz.sekmeRozet || 'YENİ';
+    $('evModYapSatRozet').className = 'evModRozet' + (oz.sekmeYesil ? ' yesil' : '');
+  }
+}
+
+function yap() {
+  if (!$('evKabaStil')) {
+    const st = document.createElement('style');
+    st.id = 'evKabaStil';
+    st.textContent = `
+      #evModBar { display:flex; gap:4px; background:#211811; padding:4px; border-radius:14px; margin-top:6px; box-shadow:0 5px 14px rgba(0,0,0,.34), inset 0 0 0 1.5px rgba(255,224,166,.16); }
+      .evModBtn { flex:1; min-width:0; height:36px; border-radius:10px; background:transparent; color:#e6d6bc; font-size:12.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:6px; padding:0 8px; white-space:nowrap; }
+      .evModBtn svg { width:15px; height:15px; flex:none; stroke:currentColor; fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+      .evModBtn.aktif { background:#fffaf0; color:#3a2a1c; box-shadow:0 2px 6px rgba(0,0,0,.28); }
+      .evModBtn.yapsatHedef { color:#ffe596; background:linear-gradient(180deg,rgba(255,198,26,.16),rgba(255,198,26,.06)); box-shadow:inset 0 0 0 1px rgba(255,198,26,.35); }
+      .evModRozet { display:inline-block; padding:2px 6px; border-radius:999px; background:#ffc61a; color:#241911; font-size:9.5px; font-weight:900; letter-spacing:.3px; line-height:1.15; box-shadow:0 0 0 1.5px #241911; animation:evRozetNabiz 2s infinite; }
+      .evModRozet.yesil { background:#35a859; color:#fffaf0; }
+      @keyframes evRozetNabiz { 50% { transform:scale(1.07); } }
+      #evKabaSar { position:relative; display:flex; align-items:stretch; gap:6px; margin:8px 0 3px; }
+      #evKabaKart { position:relative; overflow:hidden; flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:9px 10px 9px 9px; border-radius:16px; background:linear-gradient(135deg,#261b12 0%,#3e2c1d 54%,#241911 100%); color:#fffaf0; text-align:start; box-shadow:0 0 0 2px #22170f, 0 0 0 4px #ffc61a, 0 8px 18px rgba(0,0,0,.42); }
+      #evKabaKart::after { content:""; position:absolute; top:-40%; bottom:-40%; width:56px; background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,230,150,.22),rgba(255,255,255,0)); transform:skewX(-24deg) translateX(-180px); animation:evKabaParilti 4.6s ease-in-out infinite; pointer-events:none; }
+      @keyframes evKabaParilti { 0%,58% { transform:skewX(-24deg) translateX(-180px); } 100% { transform:skewX(-24deg) translateX(460px); } }
+      #evKabaKart:active { transform:translateY(1.5px); }
+      #evKabaGorselSar { display:block; position:relative; flex:none; width:84px; height:62px; }
+      #evKabaGorsel { display:block; width:84px; height:62px; border-radius:11px; background:#3a2a1c 50% 45%/cover no-repeat; box-shadow:inset 0 0 0 1.8px rgba(255,244,214,.42), 0 3px 8px rgba(0,0,0,.38); overflow:hidden; position:relative; }
+      #evKabaGorsel::after { content:""; position:absolute; top:0; bottom:0; left:50%; width:1.5px; background:#ffc61a; box-shadow:0 0 4px rgba(0,0,0,.6); }
+      #evKabaGorsel i { display:block; position:absolute; left:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(28,22,18,.9) 0 50%,rgba(27,98,50,.92) 50% 100%); color:#fffaf0; font-style:normal; font-size:7.6px; font-weight:900; text-align:center; padding:2px 0; letter-spacing:.3px; z-index:1; }
+      #evKabaYeni { display:inline-block; position:absolute; left:-3px; top:-4px; z-index:2; background:#ffc61a; color:#241911; font-size:8.8px; font-weight:900; padding:1.5px 6px; border-radius:999px; box-shadow:0 2px 5px rgba(0,0,0,.45), 0 0 0 1.8px #241911; letter-spacing:.2px; line-height:1.2; }
+      #evKabaMetin { flex:1; min-width:0; }
+      #evKabaUstEtiket { display:block; font-size:9.5px; font-weight:900; color:#ffc61a; letter-spacing:.45px; line-height:1.1; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      #evKabaMetin b { display:block; font-size:15px; font-weight:900; color:#fffaf0; line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      #evKabaMetin small { display:block; font-size:11.2px; font-weight:600; color:#ead8bc; line-height:1.24; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      #evKabaSag { flex:none; display:flex; align-items:center; gap:5px; }
+      #evKabaEylem { flex:none; background:linear-gradient(180deg,#ffd84d,#f5b700); color:#241911; font-size:12.5px; font-weight:900; padding:8px 11px; border-radius:10px; white-space:nowrap; box-shadow:0 3px 0 #9c6e00, inset 0 1px 0 #fff3b0; }
+      #evKabaBilgi { flex:none; width:34px; border-radius:14px; background:rgba(255,250,240,.14); color:#fffaf0; display:flex; align-items:center; justify-content:center; box-shadow:0 4px 12px rgba(0,0,0,.25), inset 0 0 0 1.5px rgba(255,250,240,.3); font-size:15px; font-weight:900; }
+      .evO{overflow:hidden}.evO *{pointer-events:none}.evO span{max-width:calc(100% - 3px);padding:2px 4px;margin:0 0 1px 2px;font-size:clamp(8px,1.35vh,10.5px);line-height:1.1}.evO b{font-size:clamp(9px,1.5vh,12px)}
+      @media(max-height:730px){#evKabaSar{margin:3px 0 0}#evKabaKart{padding:4px 8px;min-height:38px}#evKabaEylem{padding:5px 8px}#evKabaUstEtiket,#evKabaGorselSar{display:none}#evKabaMetin b{font-size:12px}#evKabaMetin small{font-size:10px}#evB .evS{height:46px}#evT{font-size:11px}}
+    `;
+    document.head.appendChild(st);
+  }
+  el = $('ev');
+  el.innerHTML =
+    '<div id="evArka"></div><div id="evUst"><button class="serD" id="bDuk3"></button>' +
+    '<div id="evModBar">' +
+      '<button type="button" class="evModBtn aktif"><svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg><span>Müşteri Binaları</span></button>' +
+      '<button type="button" class="evModBtn yapsatHedef" id="evModYapSat"><svg viewBox="0 0 24 24"><path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M9 12h6M9 16h6"/></svg><span>Yap-Sat İnşaat</span><em class="evModRozet" id="evModYapSatRozet" style="font-style:normal">YENİ</em></button>' +
+    '</div>' +
+    '<div id="evKabaSar">' +
+      '<button type="button" id="evKabaKart">' +
+        '<span id="evKabaGorselSar">' +
+          '<span id="evKabaYeni">★ YAP-SAT</span>' +
+          '<span id="evKabaGorsel" style="background-image:url(g/kb-tanit-kart.jpg)"><i>KABA ▸ LÜKS</i></span>' +
+        '</span>' +
+        '<span id="evKabaMetin">' +
+          '<span id="evKabaUstEtiket">KENDİ EVİNİ AL · YENİLE · KÂRLA SAT</span>' +
+          '<b>Kaba İnşaat · Yap-Sat</b>' +
+          '<small id="evKabaAlt">Ücretsiz örnek daire hazır · +148.000 ₺’ye kadar satış!</small>' +
+        '</span>' +
+        '<span id="evKabaSag"><span id="evKabaEylem">Şantiye ›</span></span>' +
+      '</button>' +
+      '<button type="button" id="evKabaBilgi" aria-label="Kaba İnşaat Rehberi">?</button>' +
+    '</div>' +
+    '<div id="evB"></div><div id="evN"></div>' +
+    (window.LAB_TEST ? '<div id="evTestBar"><button type="button" class="evTestBtn" id="evTumAc"></button></div>' : '') +
+    '<div id="evT"><img alt="Tarık"><span></span></div></div><div id="evOrta"></div><div id="evAlt"><button class="buyuk" id="evDevam"></button><button class="buyuk iki" id="evYika">' + L('Yıkama işleri') + '</button></div>';
+
+  const kabaGit = rehber => () => { A.sesAc(); if (window.KABA) { kapat(); window.KABA.merkezAc(!!rehber); } };
+  if ($('evModYapSat')) $('evModYapSat').onclick = kabaGit(false);
+  if ($('evKabaKart')) $('evKabaKart').onclick = kabaGit(false);
+  if ($('evKabaBilgi')) $('evKabaBilgi').onclick = kabaGit(true);
+  if (window.LAB_TEST && $('evTumAc')) { const yzT = () => { $('evTumAc').textContent = window.__tumAcik ? 'Test: Tüm Binalar Açık ✓' : 'Test: Tüm Binaları Aç'; $('evTumAc').classList.toggle('acik', !!window.__tumAcik); }; yzT(); $('evTumAc').onclick = () => { A.sesAc(); window.__tumAcik = !window.__tumAcik; yzT(); ciz(''); goster(no); }; }
+  BINA.forEach((B, n) => { const s = document.createElement('button'); s.id = 'evS-' + B.g; s.className = 'evS'; s.style.backgroundImage = `url(g/${B.g==='kb-dis'?'kb-dis-yeni.jpg':'y-k-'+B.g+'.webp'})`; s.onclick = () => { A.sesAc(); goster(n); }; $('evB').appendChild(s);
+    const b = document.createElement('div'); b.className = 'evBina'; b.id = 'evBina-' + B.g; $('evOrta').appendChild(b);
+    for (const k of [...(B.dis ? ['dis' + B.g] : []), ...Object.keys(B.oda)]) { const y = document.createElement('div'); y.className = 'evY'; y.id = 'evY-' + k; if (B.oda[k]) y.style.clipPath = y.style.webkitClipPath = kesim(B.oda[k]); b.appendChild(y); }
+    for (const k of Object.keys(B.oda)) { const o = document.createElement('button'), [x0, y0, x1, y1] = B.oda[k][1]; o.className = 'evO'; o.id = 'evO-' + k; o.style.cssText = `left:${yz(x0 + 4, W)};top:${yz(y0 + 10 - (k === 'cocuk' ? 10 : 0), H)};width:${yz(x1 - x0 - 8, W)};height:${yz(y1 - y0 - 16, H)}`; o.onclick = () => { A.sesAc(); git(k); }; b.appendChild(o); } });
+  $('bDuk3').onclick = A.dukkan; $('evDevam').onclick = () => { A.sesAc(); git($('evDevam').dataset.k); }; $('evYika').onclick = A.cik; if (!A.cerceve) $('evYika').style.display = 'none';
+  { let x0 = 0, y0 = 0; const o = $('evOrta'); o.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    o.addEventListener('touchend', e => { const x = e.changedTouches[0].clientX - x0, y = e.changedTouches[0].clientY - y0, n = no + (x < 0 ? 1 : -1); if (Math.abs(x) > 50 && Math.abs(x) > 1.6 * Math.abs(y) && BINA[n]) { e.preventDefault(); goster(n); } }); }
+  addEventListener('resize', boy); }
+// binanın görselleri ilk gösterildiğinde yüklenir
+function yukle(n, oldu) { const B = BINA[n]; if (B.hazir) { oldu(); return; } (B.bek = B.bek || []).push(oldu); if (B.bek.length > 1) return; let t = 0; const b = $('evBina-' + B.g), son = () => { if (++t < 2) return; B.hazir = 1; for (const y of b.querySelectorAll('.evY')) y.style.backgroundImage = `url(g/${B.g}-yeni.jpg)`; for (const f of B.bek) f(); };
+  const e = document.createElement('img'); e.className = 'evEski'; e.alt = ''; e.onload = e.onerror = son; e.src = `g/${B.g}-eski.jpg`; b.insertBefore(e, b.firstChild); const i = new Image(); i.onload = i.onerror = son; i.src = `g/${B.g}-yeni.jpg`; }
+const boy = () => { if (!acik) return; const o = $('evOrta'), g = Math.min(o.clientWidth, o.clientHeight * W / H); for (const b of el.querySelectorAll('.evBina')) { b.style.width = g + 'px'; b.style.height = g * H / W + 'px'; } };
+const say = n => Object.keys(BINA[n].oda).filter(k => A.yapti(k)).length;
+const kilit = n => window.__tumAcik ? 0 : !n || !A.hikaye() || say(n) ? 0 : Object.keys(BINA[n - 1].oda).length - say(n - 1);
+const KILIT = '<i></i><svg viewBox="0 0 24 24"><path d="M6 10V7.5a6 6 0 0 1 12 0V10h.5A1.5 1.5 0 0 1 20 11.5v8A1.500 1.500 0 0 1 18.500 21h-13A1.500 1.500 0 0 1 4 19.500v-8A1.500 1.500 0 0 1 5.500 10zm2.600 0h6.800V7.500a3.400 3.400 0 0 0-6.800 0z"/></svg>';
+function goster(n) { no = n; const gA = B => 'tazyik:bina:' + B.g; if (n && !kilit(n)) try { localStorage.setItem(gA(BINA[n]), 1); } catch (_) { }
+  BINA.forEach((B, i) => { const s = $('evS-' + B.g), kl = kilit(i), T = Object.keys(B.oda).length, v = say(i); $('evBina-' + B.g).style.display = i === n ? '' : 'none'; let yeni = false; try { yeni = i && !kl && !v && !localStorage.getItem(gA(B)); } catch (_) { }
+    s.className = 'evS' + (i === n ? ' sec' : '') + (yeni ? ' yeni' : '') + (kl ? ' kl' : '') + (v === T ? ' tam' : ''); s.setAttribute('aria-label', L(B.ad)); s.innerHTML = `${kl ? KILIT : ''}<span>${kl ? L('Kilitli') : yeni ? L('Yeni!') : v + '/' + T}</span>`; });
+  const B = BINA[n], T = Object.keys(B.oda).length, v = say(n), kl = kilit(n); $('evN').innerHTML = `<b>${L(B.ad)}</b>${kl ? L('Önce şu bina bitsin: {0}', L(BINA[n - 1].ad)) : v === T ? L(B.bitti) : v ? L('{0}/{1} oda yenilendi', v, T) : L('Bir odaya dokun, işe başla')}`; yukle(n, () => { if (acik) A.hazir(); }); boy(); }
+function git(k) { const d = A.is(k); if (!d.acik) { const o = $('evO-' + k); o.classList.remove('salla'); void o.offsetWidth; o.classList.add('salla'); return; } kapat(); A.git(k); }
+function kapat() { acik = false; clearTimeout(zmn); el.style.display = 'none'; }
+function ciz(yeni) {
+  const S = A.siradaki(); let n = 0; for (const k of hepsi) { const d = A.is(k), y = $('evY-' + k), o = $('evO-' + k), g = d.yapti && k !== yeni; if (d.yapti) n++; y.style.transition = 'none'; y.classList.toggle('var', !!g);
+    o.className = 'evO' + (d.yapti ? ' bitti' : d.acik ? ' acik' : ' kilit') + (k === S && k !== yeni ? ' sira' : ''); o.innerHTML = `<span><b>${L(odaAd(k))}</b>${d.adim ? L('{0}/{1}. adımda kaldı', d.adim + 1, d.top) : !d.acik ? (d.kala > 0 ? L('{0} iş sonra', d.kala) : L('Kilitli')) : d.ucret}</span>`; }
+  BINA.forEach((B, i) => { if (B.dis) { const y = $('evY-dis' + B.g); y.style.transition = 'none'; y.classList.toggle('var', say(i) === Object.keys(B.oda).length && !B.oda[yeni]); } });
+  const d = A.is(S); $('evDevam').dataset.k = S; $('evDevam').textContent = `${L(d.adim ? 'Devam et' : 'Sıradaki iş')}: ${L(odaAd(S))}`; A.serit('bDuk3'); kabaKartGuncelle(); $('evT').style.display = A.hikaye() ? '' : 'none'; if (A.hikaye()) { $('evT').querySelector('img').src = HIKAYE.yuz(n); $('evT').querySelector('span').textContent = L(HIKAYE.soz(n)); } return n; }
+window.EV = { kur(a) { A = a; }, kilit: k => kilit(binaNo(k)), don: k => (BINA[binaNo(k)] || BINA[0]).don, acilan: k => { const i = binaNo(k); return i >= 0 && BINA[i + 1] && say(i) === Object.keys(BINA[i].oda).length && !say(i + 1) ? BINA[i + 1].ad : ''; }, acik: () => acik, odalar: Object.fromEntries(hepsi.map(k => [k, 1])), serit: () => { if (el && acik) { A.serit('bDuk3'); kabaKartGuncelle(); } },
+  ac(yeni) { if (!el) yap(); A.kartKapat(); acik = true; el.style.display = 'flex'; const n = ciz(yeni), B = yeni && binaNo(yeni) >= 0 ? binaNo(yeni) : Math.max(0, binaNo(A.siradaki())); goster(B); A.gorus(n); clearTimeout(zmn); const bak = () => { if (!acik || !A.hikaye()) return; const gec = () => { const i = binaNo(A.siradaki()); if (acik && no === B && i > B && say(B) === Object.keys(BINA[B].oda).length) goster(i); }; const son = () => { gec(); if (A.sor) A.sor(n, BINA.some((Q, i) => say(i) === Object.keys(Q.oda).length)); if (acik && window.KABA?.vitrinKontrol) window.KABA.vitrinKontrol(() => { kapat(); window.KABA.merkezAc(); }); }; if (!HIKAYE.bak(n, n >= hepsi.length, son)) son(); };
+    if (!(yeni && binaNo(yeni) >= 0)) bak();
+    if (yeni && binaNo(yeni) >= 0) { const tum = BINA[B].dis && say(B) === Object.keys(BINA[B].oda).length, ys = [$('evY-' + yeni), ...(tum ? [$('evY-dis' + BINA[B].g)] : [])], o = $('evO-' + yeni); o.classList.add('yeni'); zmn = setTimeout(() => yukle(B, () => { for (const y of ys) { y.style.transition = ''; y.classList.add('var'); } [523, 659, 784, 1047].forEach((f, i) => A.nota(f, i * .13, .34)); zmn = setTimeout(() => { o.classList.remove('yeni'); bak(); }, 2000); }), 700); } } };
+})();
