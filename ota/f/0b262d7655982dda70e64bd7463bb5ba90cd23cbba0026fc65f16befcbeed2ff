@@ -1,0 +1,1018 @@
+// WebGL2 Fiziksel Mermer & Metalik Epoksi Zemin Motoru (epoksi.js):
+// Sıra: 1. Şap betonu elmas zımpara → 2. Şeffaf epoksi astarı → 3. 6 palet seçmeli akışkan epoksi dökümü ve çekçek mala yayma (kendiliğinden düzleşme + ayna yansıma) →
+//       4. Oyuncunun hayal gücüne göre canlı akışkan mermer/metalik damar akıtma ve dalgalandırma (2B sıvı taşınımı / advection) → 5. Pürmüz ile hava kabarcıklarını patlatma.
+(() => {
+'use strict';
+
+const W = 390, VH = 590, GW = 195, GH = 295, GN = GW * GH;
+const PARMAK = 86, TEPSI = { x: 16, y: 594, w: 118, h: 161 }, KUYU = 692;
+const sik = (v, a, b) => Math.max(a, Math.min(b, v));
+const yum = (a, b, v) => { v = sik((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+const rast = (a, b) => a + Math.random() * (b - a);
+const $ = id => document.getElementById(id);
+const tv = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+
+const PALETLER = [
+  { k: 'okyanus', ad: 'Okyanus Mermer', baz: [13, 86, 108], d1: [240, 247, 250], d2: [222, 180, 88], hex: '#0d566c' },
+  { k: 'galaksi', ad: 'Gece Galaksi', baz: [24, 28, 36], d1: [212, 220, 232], d2: [98, 174, 226], hex: '#181c24' },
+  { k: 'zumrut', ad: 'Zümrüt Saray', baz: [16, 76, 54], d1: [244, 238, 222], d2: [210, 128, 72], hex: '#104c36' },
+  { k: 'carrara', ad: 'İnci Carrara', baz: [235, 233, 226], d1: [76, 82, 94], d2: [176, 162, 134], hex: '#ebe9e2' },
+  { k: 'kehribar', ad: 'Kehribar Bronz', baz: [56, 34, 22], d1: [228, 176, 76], d2: [246, 236, 214], hex: '#382216' },
+  { k: 'buzul', ad: 'Kuzey Buzulu', baz: [52, 82, 116], d1: [244, 248, 253], d2: [20, 34, 64], hex: '#345274' }
+];
+
+const ALET = {
+  makine: { ad: 'Elmas zımpara', im: 'u-makine', w: 126, cy: 36, L: 72, K: 36 },
+  rulo:   { ad: 'Astar rulosu', im: 'rulo-b', w: 108, cy: 13, L: 62, K: 22, kap: 'astar' },
+  mala:   { ad: 'Epoksi çekçeği', im: 'u-mala', w: 168, cy: 4, L: 92, K: 26, kap: 'epoksi' },
+  damar:  { ad: 'Damar malası', im: 'u-spatula', w: 76, cy: 4, L: 44, K: 12 },
+  purmuz: { ad: 'Pürmüz', im: 'u-tabanca', w: 36, cy: -32, L: 66, K: 66 }
+};
+
+const ADIM = [
+  { k: 'zimpara', ad: 'Şap betonu zımparala', kisa: 'Elmas zımparayı gezdir, betonun gözenekleri açılsın.', alet: 'makine', not: 'Şap betonun üstündeki şerbet tabakası kalkmadan epoksi tutunamaz. Makineyi zeminde gezdir, pürüzler gitsin.', son: 'Beton pürüzsüz ve temiz. Astarı emmeye hazır.' },
+  { k: 'astar', ad: 'Şeffaf epoksi astarı', kisa: 'Ruloyu astara batır, bütün beton zemini mühürle.', alet: 'rulo', not: 'Şeffaf epoksi astarı betonun tozunu kilitler ve alttan hava kabarcığı çıkmasını azaltır. Boş yer bırakmadan sür.', son: 'Beton cam gibi mühürlendi!' },
+  { k: 'dokum', ad: 'Epoksi dök ve yay', kisa: 'Tekneden epoksi al, çekçek malayla zemine yay: kendi düzleşir.', alet: 'mala', not: 'Yoğun epoksiyi çekçekle yaydıkça kendiliğinden yayılarak ayna gibi düzleşir. Boş beton kalmasın.', son: 'Zemin sıvı ayna gibi kaplandı! Şimdi sıra sanatta.' },
+  { k: 'damar', ad: 'Mermer damarlarını akıt', kisa: 'Parmağını özgürce gezdir: metalik damarlar sıvının içinde dalgalansın.', alet: 'damar', not: 'Burası tamamen senin hayal gücün! Parmağını gezdirdiğin yöne doğru mermer ve altın/gümüş damarlar epoksinin içinde kıvrılarak akar. İstediğin deseni yakalayınca Sıradaki ile bitirebilirsin.', son: 'Tablo gibi mermer damarları oluştu!' },
+  { k: 'purmuz', ad: 'Kabarcıkları patlat', kisa: 'Pürmüzü parlayan hava kabarcıklarının üstünden geçir.', alet: 'purmuz', not: 'Taze epoksinin içinde minik hava kabarcıkları yüzeye çıkar. Pürmüzün sıcak nefesiyle üstlerinden geç; pıt pıt patlayıp kusursuz cam parlaklığına otursun.', son: 'Ayna gibi kusursuz epoksi zemin!' }
+];
+
+// Durum dizileri (GW×GH = 195×295):
+// D1 = [zımpara(0..1), astar(0..1), epoksi kalınlığı(0..1.35), düzleşme/parlaklık(0..1)]
+// D2 = [inci damar(0..1), metalik damar(0..1), dalga halkası(0..1), 0]
+const D1 = new Float32Array(GN * 4);
+const D2 = new Float32Array(GN * 4);
+const gecici1 = new Float32Array(GN), gecici2 = new Float32Array(GN);
+
+const dv = document.createElement('canvas');
+dv.id = 'dvEpoksi';
+dv.style.cssText = 'position:absolute;left:0;top:0;border-radius:10px 10px 0 0;display:none;pointer-events:none';
+
+let gl = null, prg = null, U = {}, TX = {}, dokuKirli = true, sahneKirli = true;
+const [haritaCv, haritaX] = tv(252, 381);
+const [eksCv, eksX] = tv(GW, GH);
+const [ruloNapCv, ruloNapX] = tv(280, 90);
+const G = {};
+const im = ad => { if (!G[ad]) { const i = new Image(); i.src = 'g/' + ad + '.png'; G[ad] = i; } return G[ad]; };
+const tam = i => i && i.complete && i.naturalWidth > 0;
+
+const VS = `#version 300 es
+in vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
+
+const FS = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D uD1, uD2, uGur;
+uniform vec2 uCoz;
+uniform vec3 uKam, uBaz, uV1, uV2, uDuvar;
+uniform float uZaman, uIsikSup;
+out vec4 o;
+
+const vec2 B = vec2(390.0, 590.0);
+
+float gur(vec2 p) { return texture(uGur, p / 128.0).r; }
+float ince(vec2 p) { return texture(uGur, p / 64.0).g; }
+float fbm(vec2 p) {
+  return clamp(gur(p) * 0.58 + gur(p * 2.13 + vec2(19.3, 41.7)) * 0.29 + ince(p * 3.7) * 0.13, 0.0, 1.0);
+}
+
+float epYuk(vec2 u) {
+  vec4 d1 = texture(uD1, u);
+  vec4 d2 = texture(uD2, u);
+  return d1.z * (0.85 + 0.15 * d1.w) + d2.z * 0.08;
+}
+
+void main() {
+  vec2 s = vec2(gl_FragCoord.x, uCoz.y - gl_FragCoord.y) / uCoz * B;
+  vec2 p = (s - B * 0.5) / uKam.x + uKam.yz;
+  vec2 u = clamp(p / B, 0.0, 1.0);
+
+  vec4 d1 = texture(uD1, u);
+  vec4 d2 = texture(uD2, u);
+  float zimp = d1.x, astar = d1.y, ep = clamp(d1.z, 0.0, 1.35), duz = d1.w;
+
+  // 1. Ham şap beton dokusu: zımparalanınca kaba şerbet lekeleri gider, homojen gözenekli taş açılır
+  float kaba = fbm(p * 0.045), kum = ince(p * 1.35), cat = fbm(p * 0.18 + 11.0);
+  vec3 hamBeton = vec3(0.55, 0.54, 0.51) * (0.82 + 0.34 * kaba) + (kum - 0.5) * 0.09 * (1.0 - 0.65 * zimp);
+  float leke = smoothstep(0.52, 0.72, cat) * (1.0 - zimp);
+  hamBeton = mix(hamBeton, vec3(0.42, 0.40, 0.37), leke * 0.62);
+  vec3 zimpBeton = vec3(0.61, 0.60, 0.58) * (0.91 + 0.16 * kaba) + (kum - 0.5) * 0.04;
+  vec3 zemin = mix(hamBeton, zimpBeton, smoothstep(0.05, 0.85, zimp));
+
+  // 2. Şeffaf epoksi astarı: betonu ıslak taş gibi koyulaştırır ve saten parlatır
+  float asK = smoothstep(0.08, 0.78, astar);
+  zemin = mix(zemin, zemin * vec3(0.66, 0.65, 0.63) + vec3(0.02, 0.018, 0.012), asK);
+
+  // 3. Akışkan mermer & metalik epoksi reçine katmanı
+  float epMask = smoothstep(0.04, 0.34, ep);
+  // Sıvı içi derinlik kırılması (parallax organik mermer bulutu)
+  vec2 akis = vec2(fbm(p * 0.022 + d2.xy * 1.8), fbm(p * 0.022 + vec2(37.0, 13.0) - d2.yx * 1.6));
+  float bulut = fbm(p * 0.03 + akis * 2.4);
+  vec3 recine = uBaz * (0.84 + 0.30 * bulut);
+
+  // İnci / mermer ana damarlar (derin yarı saydam bulut + keskin çatallanan İtalyan mermer kılcalları)
+  float sirt1 = 1.0 - abs(fbm(p * 0.055 + akis * 2.9) * 2.0 - 1.0);
+  float sirt2 = 1.0 - abs(fbm(p * 0.13 - akis * 3.6 + 17.0) * 2.0 - 1.0);
+  float v1Sis = smoothstep(0.08, 0.85, d2.x) * (0.24 + 0.42 * pow(bulut, 1.4));
+  float v1Ana = smoothstep(0.14, 0.72, d2.x) * pow(sirt1, 3.4) * 0.92;
+  float v1Kilcal = smoothstep(0.06, 0.48, d2.x) * pow(sirt2, 4.5) * 0.68;
+  recine = mix(recine, uV1, clamp(v1Sis + v1Ana + v1Kilcal, 0.0, 0.95));
+
+  // Metalik altın / gümüş / bakır pırıltılı ince ikinci damar
+  float sim = ince(p * 2.4 + akis * 6.0);
+  float mSirt = 1.0 - abs(fbm(p * 0.085 - akis * 3.2 + 43.0) * 2.0 - 1.0);
+  float v2Kat = smoothstep(0.10, 0.68, d2.y) * (0.22 * bulut + 0.88 * pow(mSirt, 3.8));
+  vec3 metalik = uV2 * (0.86 + 0.36 * sim);
+  recine = mix(recine, metalik, clamp(v2Kat, 0.0, 0.93));
+
+  // 4. Yüzey eğimi (menisküs kenarı + yayılma dalgası) ve Gerçek Pencere / Oda Ayna Yansıması!
+  vec2 eps = vec2(1.0 / 195.0, 1.0 / 295.0);
+  float hx = (epYuk(u + vec2(eps.x, 0.0)) - epYuk(u - vec2(eps.x, 0.0))) * 2.6;
+  float hy = (epYuk(u + vec2(0.0, eps.y)) - epYuk(u - vec2(0.0, eps.y))) * 2.6;
+  // Kendiliğinden düzleştikçe mikro pürüz sıfıra iner, cam gibi olur
+  float puruz = (kum - 0.5) * 0.06 * (1.0 - duz * 0.92);
+  vec3 N = normalize(vec3(-hx + puruz, -hy + puruz, 1.0));
+
+  vec3 L = normalize(vec3(-0.34, -0.58, 0.74));
+  float diff = clamp(dot(N, L) / L.z, 0.58, 1.24);
+
+  // Pencere gün ışığı yansıması (iki kanatlı pencere silüeti + duvar rengi yansıması!)
+  vec2 yansU = u + N.xy * 0.22;
+  float penX1 = smoothstep(0.14, 0.17, yansU.x) * (1.0 - smoothstep(0.41, 0.44, yansU.x));
+  float penX2 = smoothstep(0.47, 0.50, yansU.x) * (1.0 - smoothstep(0.74, 0.77, yansU.x));
+  float penY1 = smoothstep(0.10, 0.14, yansU.y) * (1.0 - smoothstep(0.44, 0.48, yansU.y));
+  float penY2 = smoothstep(0.51, 0.55, yansU.y) * (1.0 - smoothstep(0.82, 0.86, yansU.y));
+  float pencere = (penX1 + penX2) * (penY1 + penY2);
+
+  vec3 R = reflect(vec3(0.0, 0.0, -1.0), N);
+  float spec = pow(max(dot(R, L), 0.0), mix(26.0, 96.0, duz));
+  float fresnel = 0.08 + 0.18 * (1.0 - N.z) + 0.15 * duz;
+
+  vec3 yansimaRenk = mix(uDuvar * 0.55 + vec3(0.32, 0.35, 0.40), vec3(1.0, 0.99, 0.95), pencere * 0.82);
+  vec3 sonEpoksi = recine * diff + yansimaRenk * (fresnel * 0.32 + pencere * 0.16 * (0.45 + 0.55 * duz)) + vec3(1.0, 0.99, 0.96) * spec * (0.35 + 0.55 * duz);
+
+  // Astarın hafif ıslak parıltısı
+  float astarSpec = pow(max(dot(R, L), 0.0), 18.0) * asK * (1.0 - epMask) * 0.16;
+  vec3 c = mix(zemin + vec3(astarSpec), sonEpoksi, epMask);
+
+  // Bitiş yan ışık kalite kontrol süpürmesi
+  if (uIsikSup >= 0.0) {
+    float band = exp(-pow((u.x * 0.82 + u.y * 0.28 - uIsikSup * 1.15 + 0.08) * 7.5, 2.0));
+    c += vec3(1.0, 0.98, 0.92) * band * 0.28 * epMask;
+  }
+
+  // Hafif kenar derinliği (vignette)
+  float vig = 1.0 - 0.12 * length((u - 0.5) * vec2(1.1, 0.9));
+  o = vec4(c * vig, 1.0);
+}`;
+
+function glKur() {
+  gl = dv.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  if (!gl) return false;
+  gl.getExtension('EXT_color_buffer_float');
+  gl.getExtension('OES_texture_float_linear');
+  const derle = (tip, kod) => {
+    const s = gl.createShader(tip); gl.shaderSource(s, kod); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  prg = gl.createProgram();
+  gl.attachShader(prg, derle(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prg, derle(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prg);
+  if (!gl.getProgramParameter(prg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prg));
+  gl.useProgram(prg);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prg, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  for (const k of ['uCoz', 'uKam', 'uBaz', 'uV1', 'uV2', 'uDuvar', 'uZaman', 'uIsikSup']) U[k] = gl.getUniformLocation(prg, k);
+
+  // D1 ve D2 yüzer nokta dokuları
+  const lin = !!gl.getExtension('OES_texture_float_linear') ? gl.LINEAR : gl.NEAREST;
+  [['uD1', 0], ['uD2', 1]].forEach(([ad, i]) => {
+    gl.uniform1i(gl.getUniformLocation(prg, ad), i);
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, lin);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, lin);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, GW, GH, 0, gl.RGBA, gl.FLOAT, null);
+    TX[ad] = t;
+  });
+
+  // Hazır dikişsiz gürültü dokusu (256×256)
+  const n = 256, gd = new Uint8Array(n * n * 4);
+  const hs = (x, y) => { const v = Math.sin(((x & 255) * 127.1 + (y & 255) * 311.7)) * 43758.5453; return v - Math.floor(v); };
+  const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), a = yum(0, 1, x - i), b = yum(0, 1, y - j); return (hs(i, j) * (1 - a) + hs(i + 1, j) * a) * (1 - b) + (hs(i, j + 1) * (1 - a) + hs(i + 1, j + 1) * a) * b; };
+  for (let y = 0, c = 0; y < n; y++) {
+    for (let x = 0; x < n; x++, c += 4) {
+      const f = vn(x / 8, y / 8) * .55 + vn(x / 4 + 17, y / 4 + 31) * .3 + vn(x / 2 + 53, y / 2 + 11) * .15;
+      gd[c] = Math.round(f * 255);
+      gd[c + 1] = Math.round(hs(x, y) * 255);
+      gd[c + 3] = 255;
+    }
+  }
+  gl.uniform1i(gl.getUniformLocation(prg, 'uGur'), 2);
+  const gt = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, gt);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, gd);
+  TX.uGur = gt;
+  return true;
+}
+
+let A = null, ac = false, adim = 0, alet = 'makine', paletNo = 0, duvarRgb = [225, 222, 214], bittiCb = null;
+let ilerle = 0, adimBitti = false, kartAcik = false, seritK = false, basili = false, yer = 'tepsi', inis = 0;
+let rx = 195, ry = 300, tx = 75, ty = 654, px = 0, py = 0, aci = 0, hiz = 0, yuk = 0, donus = 0, tepsiKalk = 0;
+let zaman = 0, sonT = 0, bitT = 0, sayT = 0, elT = 0, elYok = false, isikSupT = -1, haritaT = -9, sonKam = '';
+let kabarciklar = [], halkalar = [], tozlar = [], damarSayac = 0, seciciEl = null, epChipEl = null, seciciAcik = false;
+
+const ESIK = { zimpara: .97, astar: .97, dokum: .97, damar: .97, purmuz: 1 };
+const parmakY = () => alet === 'purmuz' ? 96 : PARMAK;
+const palet = () => PALETLER[paletNo] || PALETLER[0];
+
+function dokuYukle() {
+  if (!gl || !dokuKirli) return;
+  dokuKirli = false;
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, TX.uD1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RGBA, gl.FLOAT, D1);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, TX.uD2);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RGBA, gl.FLOAT, D2);
+  sahneKirli = true;
+}
+
+function glCek(w, h, kz, kx, ky) {
+  if (!gl) return;
+  gl.useProgram(prg);
+  gl.viewport(0, 0, w, h);
+  const P = palet();
+  gl.uniform2f(U.uCoz, w, h);
+  gl.uniform3f(U.uKam, kz, kx, ky);
+  gl.uniform3f(U.uBaz, P.baz[0] / 255, P.baz[1] / 255, P.baz[2] / 255);
+  gl.uniform3f(U.uV1, P.d1[0] / 255, P.d1[1] / 255, P.d1[2] / 255);
+  gl.uniform3f(U.uV2, P.d2[0] / 255, P.d2[1] / 255, P.d2[2] / 255);
+  gl.uniform3f(U.uDuvar, duvarRgb[0] / 255, duvarRgb[1] / 255, duvarRgb[2] / 255);
+  gl.uniform1f(U.uZaman, zaman);
+  gl.uniform1f(U.uIsikSup, isikSupT);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function kopyaAl() {
+  if (!gl) return null;
+  dokuYukle();
+  const ew = dv.width, eh = dv.height, es = isikSupT;
+  isikSupT = -1;
+  const [c, x] = tv(W * 2, VH * 2);
+  dv.width = W * 2; dv.height = VH * 2;
+  glCek(W * 2, VH * 2, 1, W / 2, VH / 2);
+  x.drawImage(dv, 0, 0);
+  dv.width = ew; dv.height = eh;
+  isikSupT = es;
+  sahneKirli = true;
+  return c;
+}
+
+function seciciKur() {
+  if (seciciEl) return;
+  seciciEl = document.createElement('div');
+  seciciEl.id = 'epSecici';
+  seciciEl.className = 'perde';
+  seciciEl.style.zIndex = '6';
+  seciciEl.innerHTML = `<div class="kart" style="width:90%;max-width:360px">
+    <h2>Epoksi Tasarımını Seç</h2>
+    <p class="not" style="margin:3px 0 10px">Zemine dökeceğin epoksi taban ve mermer damar uyumu:</p>
+    <div id="epGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"></div>
+  </div>`;
+  $('sahne').appendChild(seciciEl);
+}
+
+function seciciGoster() {
+  seciciKur();
+  seciciAcik = true;
+  const gr = seciciEl.querySelector('#epGrid');
+  gr.innerHTML = '';
+  PALETLER.forEach((p, idx) => {
+    const b = document.createElement('button');
+    b.style.cssText = `border-radius:12px;padding:8px;background:${idx === paletNo ? '#ffc61a' : '#f3ead9'};box-shadow:inset 0 0 0 2px ${idx === paletNo ? '#3a2a1c' : '#d8c8ad'};text-align:left;font-weight:700;font-size:12.5px`;
+    const bg = `linear-gradient(135deg, rgb(${p.baz}) 0%, rgb(${p.baz}) 48%, rgb(${p.d1}) 64%, rgb(${p.baz}) 76%, rgb(${p.d2}) 90%, rgb(${p.baz}) 100%)`;
+    b.innerHTML = `<span style="display:block;height:44px;border-radius:8px;margin-bottom:6px;background:${bg};box-shadow:inset 0 1px 4px rgba(255,255,255,.45),0 2px 5px rgba(0,0,0,.2)"></span>${p.ad}`;
+    b.onclick = () => {
+      A.sesAc();
+      paletNo = idx;
+      seciciAcik = false;
+      seciciEl.style.display = 'none';
+      sahneKirli = true;
+      window.HIS?.dip();
+      kartAc(true);
+    };
+    gr.appendChild(b);
+  });
+  seciciEl.style.display = 'flex';
+}
+
+function kabarcikKur() {
+  kabarciklar = [];
+  for (let i = 0; i < 12; i++) {
+    let x = rast(42, W - 42), y = rast(68, VH - 48);
+    for (let d = 0; d < 8 && kabarciklar.some(q => Math.hypot(q.x - x, q.y - y) < 58); d++) {
+      x = rast(38, W - 38); y = rast(60, VH - 44);
+    }
+    kabarciklar.push({ x, y, r: rast(4.4, 7.6), faz: rast(0, 6.28), patladi: false });
+  }
+}
+
+function ideal(k, t) {
+  for (let c = 0; c < GN; c++) {
+    const c4 = c * 4;
+    if (k === 'zimpara') D1[c4] += (1 - D1[c4]) * t;
+    else if (k === 'astar') D1[c4 + 1] += (1 - D1[c4 + 1]) * t;
+    else if (k === 'dokum') { D1[c4 + 2] += (1.02 - D1[c4 + 2]) * t; D1[c4 + 3] = Math.max(D1[c4 + 3], .78 * t); }
+    else if (k === 'damar' && t >= .99) {
+      // Oyuncu zaten kendi damarını çizdiyse dokunma; yalnız çırağa ver / hızlı geç için doğal mermer damarı üret
+      let topD = 0;
+      for (let m = 0; m < GN; m += 11) topD += D2[m * 4] + D2[m * 4 + 1];
+      if (topD < 8) {
+        for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+          const idx = (j * GW + i) * 4;
+          const dal = Math.sin(i * .045 + j * .032 + Math.sin(j * .05) * 2.2);
+          D2[idx] = Math.max(0, 1 - Math.abs(dal) * 4.5) * .85;
+          D2[idx + 1] = Math.max(0, 1 - Math.abs(dal - .45) * 6.5) * .75;
+        }
+      }
+      break;
+    } else if (k === 'purmuz') {
+      D1[c4 + 3] += (1 - D1[c4 + 3]) * t;
+    }
+  }
+  if (k === 'purmuz' && t >= .9) for (const b of kabarciklar) b.patladi = true;
+  dokuKirli = true;
+}
+
+function islemSur(x0, y0, x1, y1) {
+  const dx = x1 - x0, dy = y1 - y0, m = Math.hypot(dx, dy);
+  if (m < .3) return;
+  const ux = dx / m, uy = dy / m;
+  const k = ADIM[adim].k, T = ALET[alet];
+
+  if (k === 'dokum' || k === 'damar') {
+    let h = Math.atan2(uy, ux) - Math.PI / 2;
+    while (h > Math.PI / 2 + .01) h -= Math.PI;
+    while (h < -Math.PI / 2 - .01) h += Math.PI;
+    if (Math.abs(h - aci) > Math.PI / 2 + .2) h += h < aci ? Math.PI : -Math.PI;
+    if (Math.abs(h) < 1.75) aci += (h - aci) * Math.min(1, m * .055);
+  } else {
+    aci = 0;
+  }
+
+  if (inis < 1) return;
+  const n = Math.max(1, Math.ceil(m / 2.2)), ad = m / n;
+
+  for (let s = 1; s <= n; s++) {
+    const x = x0 + dx * s / n, y = y0 + dy * s / n;
+    if (k === 'zimpara') {
+      const i0 = sik(Math.floor((x - T.L) / 2), 0, GW - 1), i1 = sik(Math.ceil((x + T.L) / 2), 0, GW - 1);
+      const j0 = sik(Math.floor((y - T.K) / 2), 0, GH - 1), j1 = sik(Math.ceil((y + T.K) / 2), 0, GH - 1);
+      let kaz = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const c4 = (j * GW + i) * 4;
+        if (D1[c4] < 1) { const ek = Math.min(1 - D1[c4], ad * .145); D1[c4] += ek; kaz += ek; }
+      }
+      if (kaz > .9 && tozlar.length < 70 && Math.random() < .45) {
+        tozlar.push({ x: x + rast(-28, 28), y: y + rast(-10, 10), vx: rast(-18, 18), vy: rast(-22, 16), r: rast(4, 11), t: 0, max: rast(.55, 1.0) });
+      }
+      dokuKirli = true;
+    } else if (k === 'astar') {
+      if (yuk < .02) continue;
+      const guc = yuk > .3 ? 1 : .25 + .75 * (yuk / .3);
+      donus += ad;
+      const i0 = sik(Math.floor((x - T.L) / 2), 0, GW - 1), i1 = sik(Math.ceil((x + T.L) / 2), 0, GW - 1);
+      const j0 = sik(Math.floor((y - T.K) / 2), 0, GH - 1), j1 = sik(Math.ceil((y + T.K) / 2), 0, GH - 1);
+      let harca = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const c4 = (j * GW + i) * 4;
+        if (D1[c4 + 1] < 1) { const ek = Math.min(1 - D1[c4 + 1], ad * .155 * guc); D1[c4 + 1] += ek; harca += ek; }
+      }
+      yuk = Math.max(0, yuk - harca / (GN * .68));
+      dokuKirli = true;
+    } else if (k === 'dokum') {
+      if (yuk < .02) continue;
+      const guc = yuk > .25 ? 1 : .3 + .7 * (yuk / .25);
+      const ca = Math.cos(aci), sa = Math.sin(aci), R = T.L + 6;
+      const i0 = sik(Math.floor((x - R) / 2), 0, GW - 1), i1 = sik(Math.ceil((x + R) / 2), 0, GW - 1);
+      const j0 = sik(Math.floor((y - R) / 2), 0, GH - 1), j1 = sik(Math.ceil((y + R) / 2), 0, GH - 1);
+      let harca = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const dx2 = (i + .5) * 2 - x, dy2 = (j + .5) * 2 - y;
+        const boyu = Math.abs(dx2 * ca + dy2 * sa), eni = Math.abs(-dx2 * sa + dy2 * ca);
+        if (boyu > T.L || eni > T.K + 4) continue;
+        const c4 = (j * GW + i) * 4;
+        const kenarBombe = boyu > T.L - 5 ? 1.12 : 1.0;
+        const hedef = 1.02 * kenarBombe;
+        if (D1[c4 + 2] < hedef) {
+          const ek = Math.min(hedef - D1[c4 + 2], ad * .17 * guc);
+          D1[c4 + 2] += ek;
+          D1[c4 + 3] = Math.min(1, D1[c4 + 3] + ek * .72);
+          harca += ek;
+        }
+      }
+      yuk = Math.max(0, yuk - harca / (GN * .74));
+      dokuKirli = true;
+    } else if (k === 'damar') {
+      // Az çizimle bile zengin mermer damarı: geniş akışkan şerit + girdap kıvrımı
+      damarSayac += ad;
+      const R = 44, rG = R / 2;
+      const ci = x / 2, cj = y / 2;
+      const i0 = sik(Math.floor(ci - rG), 1, GW - 2), i1 = sik(Math.ceil(ci + rG), 1, GW - 2);
+      const j0 = sik(Math.floor(cj - rG), 1, GH - 2), j1 = sik(Math.ceil(cj + rG), 1, GH - 2);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        gecici1[j * GW + i] = D2[(j * GW + i) * 4];
+        gecici2[j * GW + i] = D2[(j * GW + i) * 4 + 1];
+      }
+      const Faz = damarSayac * .035;
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const dx2 = i - ci, dy2 = j - cj, d = Math.hypot(dx2, dy2);
+          if (d > rG) continue;
+          const etki = (1 - d / rG) ** 1.4;
+          // Geriye doğru sıvı örneklemesi (semi-Lagrangian advection + yan girdap kıvrımı)
+          const yan = (-dx2 * uy + dy2 * ux) / Math.max(1, rG);
+          const geriX = sik(i - (ux * 1.15 - uy * yan * .65) * etki * ad * .55, i0, i1);
+          const geriY = sik(j - (uy * 1.15 + ux * yan * .65) * etki * ad * .55, j0, j1);
+          const gi = Math.round(geriX), gj = Math.round(geriY);
+          let v1 = gecici1[gj * GW + gi], v2 = gecici2[gj * GW + gi];
+
+          // Bıçak merkezinden organik kıvrımlarla akan doğal mermer ve metalik damarlar
+          const dalga = Math.sin(i * .14 + j * .10 + Faz) * .34 + Math.cos(j * .20 - i * .08) * .22;
+          const serit1 = Math.exp(-((yan - dalga) ** 2) * 10) * etki;
+          const serit2 = Math.exp(-((yan + dalga * .85 + Math.cos(Faz * 1.3) * .26) ** 2) * 18) * etki;
+          v1 = Math.min(1, v1 * .988 + serit1 * ad * .135);
+          v2 = Math.min(1, v2 * .988 + serit2 * ad * .115);
+
+          const c4 = (j * GW + i) * 4;
+          D2[c4] = v1;
+          D2[c4 + 1] = v2;
+        }
+      }
+      dokuKirli = true;
+    }
+  }
+}
+
+function purmuzTut(x, y, dt) {
+  const R = ALET.purmuz.L;
+  let patlayan = 0;
+  for (const b of kabarciklar) {
+    if (!b.patladi && Math.hypot(b.x - x, b.y - y) < R + b.r) {
+      b.patladi = true;
+      patlayan++;
+      halkalar.push({ x: b.x, y: b.y, r: b.r, t: 0 });
+      const ci = sik(Math.round(b.x / 2), 0, GW - 1), cj = sik(Math.round(b.y / 2), 0, GH - 1);
+      for (let j = Math.max(0, cj - 5); j <= Math.min(GH - 1, cj + 5); j++) {
+        for (let i = Math.max(0, ci - 5); i <= Math.min(GW - 1, ci + 5); i++) {
+          const d = Math.hypot(i - ci, j - cj);
+          if (d < 5) D1[(j * GW + i) * 4 + 3] = Math.min(1, D1[(j * GW + i) * 4 + 3] + .35 * (1 - d / 5));
+        }
+      }
+      dokuKirli = true;
+    }
+  }
+  if (patlayan) {
+    window.HIS?.cit(3100 + Math.random() * 900, .035, .14, 'bandpass', 'select');
+    window.HIS?.nota(1040 + Math.random() * 280, 0, .07, .05, 'sine');
+    say();
+    kontrol();
+  }
+  // Pürmüz gezdirilen bölgede epoksi cam gibi parlaklaşır
+  const i0 = sik(Math.floor((x - R) / 2), 0, GW - 1), i1 = sik(Math.ceil((x + R) / 2), 0, GW - 1);
+  const j0 = sik(Math.floor((y - R) / 2), 0, GH - 1), j1 = sik(Math.ceil((y + R) / 2), 0, GH - 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const d = Math.hypot((i + .5) * 2 - x, (j + .5) * 2 - y);
+    if (d < R) D1[(j * GW + i) * 4 + 3] = Math.min(1, D1[(j * GW + i) * 4 + 3] + dt * 1.4 * (1 - d / R));
+  }
+  dokuKirli = true;
+}
+
+function say() {
+  const k = ADIM[adim].k;
+  if (k === 'purmuz') {
+    ilerle = kabarciklar.length ? kabarciklar.filter(b => b.patladi).length / kabarciklar.length : 1;
+    return;
+  }
+  if (k === 'damar') {
+    // 1-2 zarif mermer damarı çekmek bitirmek için yeterli (~245px yol = %97+ otomatik tamamlanır, ~55px = Desen Tamam aktif!)
+    ilerle = sik(damarSayac / 250, 0, 1);
+    return;
+  }
+  let ok = 0, top = 0;
+  for (let c = 0; c < GN; c += 2) {
+    top++;
+    const c4 = c * 4;
+    if (k === 'zimpara' && D1[c4] >= .74) ok++;
+    else if (k === 'astar' && D1[c4 + 1] >= .74) ok++;
+    else if (k === 'dokum' && D1[c4 + 2] >= .74) ok++;
+  }
+  ilerle = top ? ok / top : 1;
+}
+
+function eksikGuncelle() {
+  const k = ADIM[adim].k;
+  const d = eksX.createImageData(GW, GH);
+  if ((k === 'zimpara' || k === 'astar' || k === 'dokum') && ilerle > .85) {
+    const kanal = k === 'zimpara' ? 0 : k === 'astar' ? 1 : 2;
+    for (let c = 0; c < GN; c++) {
+      if (D1[c * 4 + kanal] < .74) {
+        const q = c * 4;
+        d.data[q] = 255; d.data[q + 1] = 198; d.data[q + 2] = 26; d.data[q + 3] = 255;
+      }
+    }
+  }
+  eksX.putImageData(d, 0, 0);
+}
+
+function kontrol() {
+  const k = ADIM[adim].k;
+  // Damar adımında parmak basılıyken kesmez; 1-2 çizgi çekip parmağını bıraktığında (%97+) ya da Desen Tamam ile hemen biter
+  if (k === 'damar') {
+    if (!adimBitti && !basili && ilerle >= .97) adimBit();
+    return;
+  }
+  if (!adimBitti && ilerle >= ESIK[k] - 1e-5) adimBit();
+}
+
+function kartAc(s) {
+  const a = ADIM[adim];
+  kartAcik = true; seritK = s === true; elT = 0;
+  $('adimK').classList.toggle('serit', seritK);
+  $('aNo').textContent = A.L('Adım {0}/{1}', adim + 1, ADIM.length);
+  $('aAd').textContent = A.L(a.ad);
+  $('aNot').textContent = A.L(seritK ? a.kisa : a.not);
+  $('adimK').classList.add('ac');
+}
+function kartKapat() { kartAcik = seritK = false; $('adimK').classList.remove('ac'); }
+
+function adimAc(n, kart = true) {
+  adim = sik(n | 0, 0, ADIM.length - 1); A.izAdim(adim + 1);
+  adimBitti = false; ilerle = 0; bitT = 0; sonT = 0; yuk = 0; aci = 0; basili = false; yer = 'tepsi'; tepsiKalk = 0;
+  alet = ADIM[adim].alet;
+  tx = 75; ty = 654;
+  A.yakinlas(false);
+  if (ADIM[adim].k === 'purmuz') kabarcikKur();
+  say(); eksikGuncelle(); arayuz();
+  if (ADIM[adim].k === 'dokum' && kart) seciciGoster();
+  else if (kart) kartAc(true);
+}
+
+function adimBit() {
+  if (adimBitti) return;
+  adimBitti = true; sonT = 0; basili = false; bitT = .001;
+  if (adim === ADIM.length - 1) { isikSupT = 0; window.HIS?.rakingSweep(); }
+  A.nota(659, 0, .2); A.nota(784, .1, .22); A.nota(988, .2, .4);
+  A.soyle('epBit' + adim, ADIM[adim].son, false, true);
+  arayuz();
+}
+
+function sonraki() {
+  if (ADIM[adim].k === 'damar' && !adimBitti && ilerle >= .22) {
+    adimBit();
+    sonT = 1.05;
+    return;
+  }
+  if (!adimBitti) return;
+  if (adim + 1 < ADIM.length) {
+    adimAc(adim + 1, true);
+  } else {
+    const gor = kopyaAl();
+    const P = palet();
+    kapat();
+    if (bittiCb) bittiCb(gor, { palet: P.k, ad: P.ad, rgb: P.baz });
+  }
+}
+
+function arayuz() {
+  const k = ADIM[adim].k;
+  $('aIsik').style.display = 'none';
+  // Damar adımında oyuncu biraz desen çizdiği an "Desen Tamam ›" aktifleşir, ayrıca renk değiştirme kısayolu çıkar
+  const damarHazir = k === 'damar' && ilerle >= .22 && !adimBitti;
+  const oran = sik(ilerle / ESIK[k], 0, 1);
+  $('aSonra').style.setProperty('--d', Math.round(100 * oran) + '%');
+  $('aSonra').textContent = damarHazir ? 'Desen Tamam ›' : A.L('Sıradaki');
+  $('aSonra').disabled = !(adimBitti || damarHazir);
+  $('aSonra').classList.toggle('parla', adimBitti || damarHazir);
+  $('aYakin').classList.toggle('sec', A.kam()[3] > 1.02);
+
+  if ($('aBoyaGec')) $('aBoyaGec').style.display = 'none';
+  if (k === 'dokum' || k === 'damar') {
+    if (!epChipEl) {
+      epChipEl = document.createElement('button');
+      epChipEl.type = 'button';
+      epChipEl.style.cssText = 'position:absolute;left:12px;top:548px;z-index:4;height:32px;padding:0 11px;border-radius:16px;background:rgba(45,36,29,.93);color:#fffaf0;font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px;box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 0 0 1.5px #ffc61a;';
+      epChipEl.onclick = () => { A.sesAc(); seciciGoster(); };
+      $('sahne').appendChild(epChipEl);
+    }
+    epChipEl.innerHTML = `<span style="width:13px;height:13px;border-radius:50%;background:${palet().hex};box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)"></span><span>Epoksi: ${palet().ad}</span>`;
+    epChipEl.style.display = seciciAcik ? 'none' : 'flex';
+  } else if (epChipEl) {
+    epChipEl.style.display = 'none';
+  }
+}
+
+function tepside(x, y) {
+  const T = ALET[alet], L = Math.min(34, T.L);
+  const ny = sik(y - 8, TEPSI.y + 16, TEPSI.y + TEPSI.h - 14);
+  if (alet === 'rulo' && ny < KUYU - 4 && Math.abs(ny - ty) > .3) {
+    donus += Math.abs(ny - ty) * 1.3;
+  }
+  tx = sik(x, TEPSI.x + 12 + L * .6, TEPSI.x + TEPSI.w - 12 - L * .6);
+  ty = ny;
+}
+
+function duvarda(x, y, ilk) {
+  const [wx0, wy0] = A.dunya(x, y - parmakY());
+  const wx = sik(wx0, 4, W - 4), wy = sik(wy0, 6, VH - 6);
+  if (ilk) { rx = wx; ry = wy; return; }
+  const m = Math.hypot(wx - rx, wy - ry);
+  if (m < .3) return;
+  islemSur(rx, ry, wx, wy);
+  hiz = Math.min(1, m / 8);
+  rx = wx; ry = wy;
+}
+
+function dongu(dt) {
+  if (!ac) return;
+  zaman += dt;
+  const k = ADIM[adim].k;
+  if (seritK) elT += dt;
+  if (isikSupT >= 0) { isikSupT += dt / 1.1; sahneKirli = true; if (isikSupT > 1.15) isikSupT = -1; }
+
+  const tH = basili && yer === 'tepsi' && ALET[alet].kap ? 1 : 0;
+  if (Math.abs(tepsiKalk - tH) > .003) {
+    tepsiKalk += (tH - tepsiKalk) * Math.min(1, dt * 18);
+    if (Math.abs(tepsiKalk - tH) <= .004) tepsiKalk = tH;
+  }
+
+  if (basili && inis < 1) {
+    inis = Math.min(1, inis + dt / .085);
+    if (inis >= 1 && yer === 'duvar' && ALET[alet].kap && yuk < .02) {
+      A.soyle('epBos', k === 'astar' ? 'Rulo kuru → tepsideki astara batır' : 'Çekçek boş → tekneden epoksi al', false, true);
+    }
+  }
+
+  if (basili && yer === 'tepsi' && inis >= 1 && ALET[alet].kap) {
+    const dip = alet !== 'rulo' || ty >= KUYU - 14;
+    if (dip && yuk < 1) {
+      const once = yuk;
+      yuk = Math.min(1, yuk + dt * .9);
+      if (Math.floor(once * 4) !== Math.floor(yuk * 4)) window.HIS?.dip();
+    }
+  }
+
+  if (basili && yer === 'duvar' && inis >= 1 && k === 'purmuz') {
+    purmuzTut(rx, ry, dt);
+  }
+
+  // Kendiliğinden yayılıp düzleşme (self-leveling epoksi fiziği: ince boşlukları sıvı gibi kapatır!)
+  if ((k === 'dokum' || k === 'damar' || k === 'purmuz') && Math.random() < .72) {
+    let deg = false;
+    for (let n = 0; n < 640; n++) {
+      const i = 1 + (Math.random() * (GW - 2) | 0), j = 1 + (Math.random() * (GH - 2) | 0), c = j * GW + i, c4 = c * 4;
+      const v = D1[c4 + 2];
+      const k1 = D1[(c - 1) * 4 + 2], k2 = D1[(c + 1) * 4 + 2], k3 = D1[(c - GW) * 4 + 2], k4 = D1[(c + GW) * 4 + 2];
+      const kom = (k1 + k2 + k3 + k4) * .25, ustKom = Math.max(k1, k2, k3, k4);
+      if (v > .05) {
+        if (Math.abs(v - kom) > .015 && kom > .02) { D1[c4 + 2] += (kom - v) * .24; deg = true; }
+        if (D1[c4 + 3] < 1) { D1[c4 + 3] = Math.min(1, D1[c4 + 3] + .022); deg = true; }
+      } else if (ustKom > .72 && kom > .35) {
+        D1[c4 + 2] = kom * .55;
+        D1[c4 + 3] = .5;
+        deg = true;
+      }
+    }
+    if (deg) dokuKirli = true;
+  }
+
+  for (const h of halkalar) { h.t += dt; h.r += dt * 36; }
+  if (halkalar.length) halkalar = halkalar.filter(h => h.t < .38);
+  for (const p of tozlar) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  if (tozlar.length) tozlar = tozlar.filter(p => p.t < p.max);
+
+  if (bitT > 0) {
+    bitT += dt;
+    if (bitT < .45) ideal(k, Math.min(.6, dt * 13));
+    else if (bitT < 5) { ideal(k, 1); bitT = 9; }
+  }
+
+  if (adimBitti && sonT > -50 && !seciciAcik) {
+    sonT += dt;
+    if (sonT > (adim + 1 < ADIM.length ? 1.15 : 1.45)) { sonT = -99; sonraki(); if (!ac) return; }
+  }
+
+  hiz *= .82;
+  sayT += dt;
+  if (sayT > .25) {
+    sayT = 0;
+    if (!adimBitti && !seciciAcik) {
+      say();
+      eksikGuncelle();
+      if (!basili || k === 'purmuz' || (k !== 'damar' && ilerle >= Math.min(.996, ESIK[k] + .01))) kontrol();
+    }
+    arayuz();
+  }
+}
+
+function aletCiz(g, ad, x, y, o, a, dolu, hava) {
+  const ort = window.ALCI.ortak, t = ALET[ad], P = palet();
+  if (ad === 'rulo') {
+    const i = im('rulo-b'); if (!tam(i)) return;
+    const L = t.L, KK = t.K, s = (2 * L * o / 261) * (hava ? 1.06 : 1), ax = 149.5, ay = 37;
+    g.save(); g.translate(x, y);
+    g.save(); if (hava) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 10; g.shadowOffsetY = 8; }
+    g.drawImage(i, -ax * s, -ay * s, 286 * s, 420 * s); g.restore();
+    if (dolu > .02) {
+      ruloNapCv.width = 269; ruloNapCv.height = 78;
+      ruloNapX.globalCompositeOperation = 'source-over'; ruloNapX.drawImage(i, 15, 0, 269, 78, 0, 0, 269, 78);
+      ruloNapX.globalCompositeOperation = 'multiply'; ruloNapX.fillStyle = '#e7d8b4'; ruloNapX.fillRect(0, 0, 269, 78);
+      ruloNapX.globalCompositeOperation = 'destination-in'; ruloNapX.drawImage(i, 15, 0, 269, 78, 0, 0, 269, 78);
+      g.globalAlpha = Math.min(.88, dolu * 1.6);
+      g.drawImage(ruloNapCv, (15 - ax) * s, -ay * s, 269 * s, 78 * s);
+    }
+    g.restore(); return;
+  }
+  const i = im(t.im); if (!tam(i)) return;
+  const s = t.w * o / i.naturalWidth, ax = i.naturalWidth * .5, ay = t.cy * i.naturalWidth / t.w;
+  g.save(); g.translate(x, y); if (a) g.rotate(a);
+  const q = ort.golgeli('ep_' + t.im + t.w, i, t.w, hava);
+  g.drawImage(q.c, -ax * s - q.p * o, -ay * s - q.p * o, q.w * o, q.h * o);
+  if (ad === 'mala' && dolu > .02) {
+    const L = t.L * o * .94, Kk = (4 + dolu * 10) * o;
+    g.fillStyle = `rgb(${P.baz})`;
+    g.beginPath(); g.roundRect(-L, -Kk * .6, 2 * L, Kk, Kk * .45); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.45)';
+    g.beginPath(); g.roundRect(-L * .86, -Kk * .42, 1.72 * L, Kk * .25, 2); g.fill();
+  } else if (ad === 'damar') {
+    const L = t.L * o * .88;
+    const gr = g.createLinearGradient(-L, 0, L, 0);
+    gr.addColorStop(0, `rgb(${P.d1})`); gr.addColorStop(.5, `rgb(${P.d2})`); gr.addColorStop(1, `rgb(${P.d1})`);
+    g.fillStyle = gr; g.beginPath(); g.roundRect(-L, -3 * o, 2 * L, 6 * o, 3 * o); g.fill();
+  }
+  g.restore();
+}
+
+function durum() {
+  const TZ = window.ALCI.ortak.TZ, ok = TZ.ok, ko = TZ.ko, so = TZ.so, k = ADIM[adim].k;
+  if (adimBitti) return ['Tamam', ok, 'Sıradaki adıma', 'geçebilirsin'];
+  if (k === 'zimpara') return ['Zımparala', ok, 'Şap betonu', 'pürüzsüz yap'];
+  if (k === 'astar') return yuk < .03 ? ['Kuru', ko, 'Tepsideki şeffaf', 'astara batır'] : [yuk < .35 ? 'Az' : 'Dolu', yuk < .35 ? so : ok, 'Betonu boşluksuz', 'mühürle'];
+  if (k === 'dokum') return yuk < .03 ? ['Boş', ko, 'Tekneden yoğun', 'epoksi al'] : [yuk < .3 ? 'Az' : 'Dolu', yuk < .3 ? so : ok, 'Çekçekle yay:', 'kendi düzleşir'];
+  if (k === 'damar') return [ilerle >= .18 ? 'Sanat Senin' : 'Damar Akıt', ok, 'Özgürce gezdir,', 'beğenince bitir'];
+  const kalan = kabarciklar.filter(b => !b.patladi).length;
+  return [`${kalan} kabarcık`, ok, 'Pürmüzü üstünden', 'geçir, patlasın'];
+}
+
+function ciz(g, kz, kx, ky) {
+  const L = A.L, ort = window.ALCI.ortak, TZ = ort.TZ, k = ADIM[adim].k, P = palet();
+  const kam = kz.toFixed(4) + kx.toFixed(2) + ky.toFixed(2);
+  const hz = zaman - haritaT > .5;
+  if (gl && (dokuKirli || sahneKirli || hz || kam !== sonKam)) {
+    dokuYukle();
+    if (hz) {
+      haritaT = zaman;
+      glCek(252, 381, 1, W / 2, VH / 2);
+      haritaX.drawImage(dv, 0, dv.height - 381, 252, 381, 0, 0, 252, 381);
+    }
+    glCek(dv.width, dv.height, kz, kx, ky);
+    sonKam = kam;
+    sahneKirli = false;
+  }
+
+  g.clearRect(0, 0, W, VH);
+  g.save(); g.beginPath(); g.rect(0, 0, W, VH); g.clip();
+  g.translate(W / 2, VH / 2); g.scale(kz, kz); g.translate(-kx, -ky);
+
+  if (!adimBitti && (k === 'zimpara' || k === 'astar' || k === 'dokum') && ilerle > .85) {
+    g.globalAlpha = .18 + .15 * Math.sin(zaman * 5.5);
+    g.drawImage(eksCv, 0, 0, W, VH);
+    g.globalAlpha = 1;
+  }
+
+  // Taze epoksi yüzeyindeki hava kabarcıkları ve patlama halkaları
+  if (k === 'purmuz') {
+    for (const b of kabarciklar) {
+      if (b.patladi) continue;
+      const nab = 1 + .12 * Math.sin(zaman * 6 + b.faz);
+      const r = b.r * nab;
+      g.strokeStyle = 'rgba(255,252,240,.88)';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.78)';
+      g.beginPath(); g.arc(b.x - r * .34, b.y - r * .34, r * .28, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = `rgba(255,198,26,${.35 + .25 * Math.sin(zaman * 5 + b.faz)})`;
+      g.lineWidth = 1.2;
+      g.beginPath(); g.arc(b.x, b.y, r + 4.5, 0, Math.PI * 2); g.stroke();
+    }
+    for (const h of halkalar) {
+      g.strokeStyle = `rgba(255,255,255,${Math.max(0, 1 - h.t / .38) * .75})`;
+      g.lineWidth = 1.5;
+      g.beginPath(); g.arc(h.x, h.y, h.r, 0, Math.PI * 2); g.stroke();
+    }
+  }
+
+  for (const p of tozlar) {
+    const f = 1 - p.t / p.max;
+    g.fillStyle = `rgba(228,224,216,${.32 * f})`;
+    g.beginPath(); g.arc(p.x, p.y, p.r * (2 - f), 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+
+  // Tezgâh ve Yükselen Epoksi Teknesi
+  g.drawImage(ort.tezgah(), 0, VH, W, 170);
+  const kap = ALET[alet].kap, kapRenk = kap === 'astar' ? '#dfd2b5' : `rgb(${P.baz})`;
+  if (!kap) ort.aletGozu(g, () => {
+    if ((basili && yer === 'duvar') || seritK) g.globalAlpha = .22;
+    const i = im(ALET[alet].im);
+    if (tam(i)) { const [gx, gy, go] = ort.gozYeri(i, ALET[alet]); aletCiz(g, alet, gx, gy, go, 0, 0, true); }
+  });
+
+  const F = (a, p) => `${a} ${p}px -apple-system,"Helvetica Neue",Arial`, X = kap ? 172 : 134, ww = 290 - X, du = durum();
+  if (kap) {
+    g.fillStyle = 'rgba(0,0,0,.38)'; g.beginPath(); g.roundRect(148, 612, 14, 124, 7); g.fill();
+    if (yuk > .01) { g.fillStyle = kapRenk; g.beginPath(); g.roundRect(150, 734 - 120 * yuk, 10, 120 * yuk, 5); g.fill(); }
+  }
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.fillStyle = TZ.ad; g.font = F(600, 13); g.fillText(L(ALET[alet].ad), X, 622, ww);
+  g.font = F(800, 22); g.fillStyle = du[1]; g.fillText(L(du[0]), X, 649, ww);
+  g.font = F(500, 12.5); g.fillStyle = '#f0e6d6'; g.fillText(L(du[2]), X, 671, ww); g.fillText(L(du[3]), X, 687, ww);
+  ort.haritaCer(g, L, kz, kx, ky, R => g.drawImage(haritaCv, R.x, R.y, R.w, R.h));
+
+  if (kap) {
+    const tOfs = 98 * tepsiKalk, sivi = kap === 'astar', ti = im(sivi ? 'tepsi' : 'u-tekne');
+    g.save(); g.translate(0, -tOfs);
+    g.save(); g.shadowColor = `rgba(0,0,0,${.45 + .18 * tepsiKalk})`; g.shadowBlur = 9 + 11 * tepsiKalk; g.shadowOffsetY = 4 + 8 * tepsiKalk;
+    if (tam(ti)) g.drawImage(ti, TEPSI.x, TEPSI.y, TEPSI.w, TEPSI.h);
+    g.restore();
+    if (sivi) {
+      g.fillStyle = 'rgba(226,210,170,.72)'; g.beginPath(); g.roundRect(TEPSI.x + 11, KUYU + 2, TEPSI.w - 22, TEPSI.y + TEPSI.h - 11 - KUYU, [2, 2, 7, 7]); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.38)'; g.beginPath(); g.ellipse(TEPSI.x + 40, KUYU + 16, 20, 3, -.08, 0, 7); g.fill();
+    } else {
+      g.fillStyle = kapRenk; g.beginPath(); g.roundRect(TEPSI.x + 14, TEPSI.y + 15, TEPSI.w - 28, TEPSI.h - 29, 6); g.fill();
+      const parlak = g.createLinearGradient(TEPSI.x + 14, TEPSI.y + 15, TEPSI.x + TEPSI.w - 14, TEPSI.y + 90);
+      parlak.addColorStop(0, 'rgba(255,255,255,.34)'); parlak.addColorStop(.5, 'rgba(255,255,255,.04)'); parlak.addColorStop(1, 'rgba(255,255,255,.18)');
+      g.fillStyle = parlak; g.beginPath(); g.roundRect(TEPSI.x + 14, TEPSI.y + 15, TEPSI.w - 28, TEPSI.h - 29, 6); g.fill();
+    }
+    if (yuk < .02 && !adimBitti && !seritK && !(basili && yer === 'tepsi')) ort.tekneParla(g, zaman);
+    if (!(basili && yer === 'duvar') && !seritK) aletCiz(g, alet, tx, ty, alet === 'mala' ? .76 : .88, 0, yuk, !(basili && yer === 'tepsi'));
+    g.restore();
+    if (ort.tepsiRozet) ort.tepsiRozet(g, tepsiKalk, yuk, false, kapRenk, du, L);
+  }
+
+  // Duvarda / Zeminde aktif alet
+  if (basili && yer === 'duvar') {
+    const [ex, ey] = A.ekran(rx, ry);
+    g.save(); g.beginPath(); g.rect(0, 0, W, VH + 145); g.clip();
+    if (alet === 'purmuz') {
+      const q = g.createRadialGradient(ex, ey, 0, ex, ey, 42 * kz);
+      q.addColorStop(0, `rgba(110,190,255,${.26 + .08 * Math.sin(zaman * 40)})`);
+      q.addColorStop(.5, 'rgba(255,165,70,.16)');
+      q.addColorStop(1, 'rgba(255,150,60,0)');
+      g.fillStyle = q; g.beginPath(); g.arc(ex, ey, 42 * kz, 0, Math.PI * 2); g.fill();
+    }
+    const tit = alet === 'makine' ? Math.sin(zaman * 110) * .7 : 0;
+    aletCiz(g, alet, ex + tit, ey, kz, aci, yuk, inis < 1);
+    g.restore();
+    if (kap && inis >= 1 && yuk < .02 && !adimBitti) ort.bosRozet(g, ex, ey, L(du[0]), L(du[2]) + ' ' + L(du[3]), zaman);
+  } else if (seritK && !elYok) {
+    const f = .5 - .5 * Math.cos(elT * 2.6), [ex, ey] = A.ekran(110 + 170 * f, 180 + 190 * f);
+    aletCiz(g, alet, ex, ey, kz, 0, kap ? .8 : 0, false);
+    ort.elCiz(g, ex, ey + PARMAK * .8, 1);
+  }
+
+  // Üst adım ilerleme çubuğu
+  g.fillStyle = 'rgba(58,42,28,.86)'; g.beginPath(); g.roundRect(8, 6, W - 16, 30, 9); g.fill();
+  const bw = (W - 28) / ADIM.length;
+  for (let n = 0; n < ADIM.length; n++) {
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(14 + n * bw, 26, bw - 2, 5);
+    const v = n < adim ? 1 : n === adim ? (adimBitti ? 1 : (k === 'damar' ? sik(ilerle / .45, 0, 1) : sik(ilerle / ESIK[k], 0, 1))) : 0;
+    if (v > 0) { g.fillStyle = n < adim || adimBitti ? '#7fce93' : '#ffc61a'; g.fillRect(14 + n * bw, 26, (bw - 2) * v, 5); }
+  }
+  g.font = F(700, 12); g.textBaseline = 'middle'; g.textAlign = 'right'; g.fillStyle = '#fffaf0';
+  const yzMetin = adimBitti ? L('Tamam') : k === 'damar' && ilerle >= .18 ? 'Serbest' : L('%{0}', Math.floor(100 * sik(ilerle / ESIK[k], 0, .99)));
+  g.fillText(yzMetin, W - 14, 16);
+  g.textAlign = 'left';
+  g.fillText(L('{0}/{1}', adim + 1, ADIM.length) + '  ' + L(ADIM[adim].ad), 14, 16, W - 96);
+  g.textBaseline = 'alphabetic';
+}
+
+function kapat() {
+  ac = M.ac = false;
+  dv.style.display = 'none';
+  if (seciciEl) seciciEl.style.display = 'none';
+  if (epChipEl) epChipEl.style.display = 'none';
+  seciciAcik = false;
+  if ($('aBoyaGec')) $('aBoyaGec').style.display = 'none';
+  $('aSonra').textContent = A ? A.L('Sıradaki') : 'Sıradaki';
+  kartKapat();
+  $('altA').style.display = 'none';
+  $('alt').style.display = '';
+}
+
+const M = window.EPOKSI = {
+  PALETLER,
+  ac: false,
+  dv,
+  tepsi: TEPSI,
+  harap: null,
+  kur(api) {
+    A = api;
+    try { glKur(); } catch (e) { console.error(e); }
+    $('sahne').insertBefore(dv, $('cv'));
+    for (const t of Object.values(ALET)) im(t.im);
+    im('tepsi'); im('u-tekne');
+  },
+  basla(n = 0, ayar = {}) {
+    if (!gl) try { glKur(); } catch (_) {}
+    D1.fill(0); D2.fill(0);
+    kabarciklar = []; halkalar = []; tozlar = []; damarSayac = 0; isikSupT = -1;
+    paletNo = ayar.paletNo ?? 0;
+    duvarRgb = ayar.duvarRgb || [225, 222, 214];
+    bittiCb = ayar.bitti || null;
+    ac = M.ac = true;
+    dokuKirli = sahneKirli = true;
+    for (let k = 0; k < (n | 0); k++) ideal(ADIM[k].k, 1);
+    dv.style.display = 'block';
+    $('alt').style.display = 'none';
+    $('altA').style.display = '';
+    $('aAlet').style.display = 'none';
+    A.boyut();
+    $('aBasla').onclick = () => { kartKapat(); A.sesAc(); };
+    $('aBastan').onclick = () => { kartKapat(); M.basla(0, ayar); };
+    $('aYeniden').onclick = () => { A.sesAc(); if (adim === 0 && ilerle < .2) M.basla(0, ayar); else kartAc(); };
+    $('aSonra').onclick = sonraki;
+    $('aYakin').onclick = () => { A.yakinlas(A.kam()[3] < 1.02, rx, ry); arayuz(); };
+    $('aNasil').onclick = () => kartAc();
+    adimAc(n | 0, true);
+  },
+  adim: () => adim,
+  hazir: () => !!gl,
+  kapatKart: kartKapat,
+  donan() {},
+  elGizle(v) { elYok = v; },
+  kartAc,
+  kapat,
+  kopya: kopyaAl,
+  indir(x, y) {
+    if (seciciAcik) return false;
+    if (kartAcik && seritK) kartKapat();
+    if (kartAcik || adimBitti) return false;
+    A.izTemas();
+    A.sesAc();
+    px = x; py = y; inis = 0; basili = true;
+    if (y >= VH) {
+      if (x < 152 && ALET[alet].kap) { yer = 'tepsi'; tepside(x, y); return true; }
+      if (y - parmakY() >= VH) { basili = false; return false; }
+    }
+    yer = 'duvar';
+    duvarda(x, y, true);
+    return true;
+  },
+  oynat(x, y) {
+    if (!basili) return;
+    px = x; py = y;
+    if (yer === 'tepsi') tepside(x, y);
+    else duvarda(x, y, false);
+  },
+  kenar() { if (basili && yer === 'duvar') duvarda(px, py, false); },
+  birak() {
+    const duvardaydi = basili && yer === 'duvar';
+    basili = false; yer = 'tepsi'; tx = 75; ty = 654; inis = 0; hiz = 0;
+    if (duvardaydi) { say(); kontrol(); }
+  },
+  sesG: () => !basili || inis < 1 || yer !== 'duvar' ? 0 : alet === 'makine' ? .09 + hiz * .05 : alet === 'purmuz' ? .045 : (ALET[alet].kap && yuk < .02 ? 0 : hiz * .065),
+  sesF: () => ({ makine: 380, rulo: 740, mala: 540, damar: 620, purmuz: 460 }[alet] || 700),
+  sesK: () => alet === 'makine' ? .75 : .15,
+  tit: () => basili && yer === 'duvar' && inis >= 1 && (!ALET[alet].kap || yuk > .02),
+  boyut(w, h) { dv.width = Math.round(w); dv.height = Math.round(h); sahneKirli = true; },
+  kirlet() { sahneKirli = true; },
+  dongu,
+  ciz,
+  deneme: {
+    ADIM, PALETLER,
+    durum: () => { say(); return { adim, k: ADIM[adim].k, ilerle: +ilerle.toFixed(3), adimBitti, palet: palet().k, yuk: +yuk.toFixed(2) }; },
+    ideal: (t = 1) => { ideal(ADIM[adim].k, t); say(); },
+    bit: adimBit,
+    sonra: sonraki
+  }
+};
+})();
