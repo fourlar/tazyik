@@ -1,0 +1,59 @@
+// Ustanın cüzdanı, aletleri ve rütbesi. Yalnız usta işlerinin açık olduğu dilde (Türkçe) kullanılır.
+// Kayıt bu telefonda 'tazyik:usta' anahtarında durur; oyunun içindeyken ana sayfaya da iletilir (src/boya.js → save.usta), silinirse oradan geri yüklenir.
+// Dil: oyun sayfayı ?l=<dil> ile açar; dil.js o dilin çevirilerini koyar (BOYA_DIL = { K: [Türkçe metinler], en: [...] }, aynı sırayla). L(metin, ...değerler): {0}, {1} yerine değer girer.
+window.DIL = (() => { try { const k = new URLSearchParams(location.search).get('l') || 'tr', B = window.BOYA_DIL; if (k === 'tr' || !B || !B[k]) return { kod: 'tr', m: null }; const m = new Map(); B.K.forEach((t, i) => m.set(t, B[k][i])); document.documentElement.lang = k; return { kod: k, m }; } catch (_) { return { kod: 'tr', m: null }; } })();
+window.L = (t, ...a) => { let v = DIL.m && DIL.m.get(t); if (v == null) v = t; return a.length ? v.replace(/\{(\d)\}/g, (_, i) => a[i]) : v; };
+(() => {
+'use strict';
+const AN = 'tazyik:usta';
+// Sıra aynı zamanda önerilen alım sırasıdır. Fiyatlar tools/boya/ekonomi.cjs ile denendi: ilk alet 1. işten, matkap 5., tabanca 20., kamyonet 29., çırak 40. işten sonra.
+const ALETLER = [
+  { k: 'ped', ad: 'Kenar pedi', fiyat: 1200, im: 'u-ped.png', ne: 'Kenarları bantsız dönersin.' },
+  { k: 'rulo', ad: 'Geniş rulo', fiyat: 2400, im: 'u-rulo.png', ne: 'Bir geçişte daha geniş boyar; astarda da.' },
+  { k: 'mala', ad: 'Geniş saten malası', fiyat: 3500, im: 'u-mala.png', ne: 'Saten alçıyı duvarda da tavanda da az hamlede çeker.' },
+  { k: 'matkap', ad: 'Kırıcı matkap', fiyat: 6000, im: 'u-matkap.png', ne: 'Eski fayansı tek vuruşta indirir.' },
+  { k: 'lazer', ad: 'Lazer terazi', fiyat: 9000, im: 'u-lazer.png', ne: 'Fayans da desenli karo da baştan doğru oturur, düzeltmeye az iş kalır.' },
+  { k: 'uzun', ad: 'Uzun kollu zımpara', fiyat: 14000, im: 'u-uzun.png', ne: 'Geniş başlığıyla duvarı, tavanı, kapıyı birkaç hamlede alır.' },
+  { k: 'boyatab', ad: 'Boya tabancası', fiyat: 32000, im: 'u-boyatab.png', ne: 'Duvarı püskürterek boyar. Depo uzun gider, sıvası akmaz.' },
+  { k: 'kamyonet', ad: 'Kamyonet', fiyat: 75000, im: 'u-kamyonet.png', ne: 'Uzak mahallelere gidersin: her iş %25 fazla öder.' },
+  { k: 'cirak', ad: 'Çırak', fiyat: 140000, im: 'u-cirak.png', ne: 'Usta işlerinde bir adımı senin yerine bitirir.' } ];
+const RUTBE = [
+  { n: 0, ad: 'Çırak', c: 1, soz: 'Elinde dededen kalma takım var, gerisi sende. Herkes böyle başladı.' },
+  { n: 3, ad: 'Kalfa', c: 1.3, soz: 'Mahallede adın geçmeye başladı. Artık kapını çalıyorlar.' },
+  { n: 8, ad: 'Usta', c: 1.7, soz: 'İşini gören bir daha başkasını çağırmıyor.' },
+  { n: 19, ad: 'Başusta', c: 2.2, soz: 'Öbür ustalar sana akıl danışıyor.' },
+  { n: 34, ad: 'Müteahhit', c: 3, soz: 'Sıfır lirayla başladın. Şimdi tabelada senin adın yazıyor.' } ];
+const tam = (v, u) => Number.isFinite(v) ? Math.max(0, Math.min(u, Math.floor(v))) : 0;
+const temiz = r => { const o = { para: 0, n: 0, alet: {}, b: {} }; if (!r || typeof r !== 'object') return o; o.para = tam(r.para, 1e8); o.n = tam(r.n, 1e5); for (const a of ALETLER) if (r.alet && r.alet[a.k]) o.alet[a.k] = 1; for (const k of Object.keys(r.b || {})) if (!['supurgelik','laminant','teras'].includes(k) && /^[a-z]{1,12}$/.test(k)) { const v = tam(r.b[k], 9999); if (v) o.b[k] = v; } return o; };
+let v = temiz(null), acik = false, haber = () => {};
+// Tapu ve cüzdan aynı yerel kayıtta. Ana oyuna sadece küçük cüzdan yedeği gider.
+let sonHam=null, portfoy=null, bozuk=false;
+function yaz(yeni=v,projeler=portfoy){
+ try{
+  if(bozuk||localStorage.getItem(AN)!==sonHam)throw Error('Kayıt değişti');
+  const ham=JSON.stringify(projeler?{...yeni,kaba:projeler}:yeni);
+  localStorage.setItem(AN,ham);
+  sonHam=ham;v=yeni;portfoy=projeler;
+ }catch(_){
+  alert('Kayıt yapılamadı. Diğer oyun pencerelerini kapatıp depolama alanını kontrol et. Son işlem kaydedilmedi.');
+  return false;
+ }
+ try{haber(JSON.stringify(v))}catch(_){}
+ return true;
+}
+const rutbeNo = () => { let r = 0; RUTBE.forEach((q, i) => { if (v.n >= q.n) r = i; }); return r; };
+window.DUKKAN = { ALETLER, RUTBE,
+  ac(h) { acik = true; haber = h; try { sonHam=localStorage.getItem(AN);const ham=JSON.parse(sonHam||'null');portfoy=ham?.kaba||null;v=temiz(ham); if (!localStorage.getItem('tazyik:usta58')) { for (const k of Object.keys((window.BINALAR || {}).is || {})) if (v.b[k] > 1) { v.n -= v.b[k] - 1; v.b[k] = 1; } localStorage.setItem('tazyik:usta58', 1); } /* deneme sürümünde aynı iş birkaç kere teslim sayılmıştı */ } catch (_) { bozuk=true;v=temiz(null); } },
+  projeKaydet(projeler,fark=0){if(!acik||!Number.isSafeInteger(fark)||v.para+fark<0||v.para+fark>1e8)return false;return yaz({...v,para:v.para+fark},JSON.parse(JSON.stringify(projeler)))},
+  acik: () => acik, veri: () => v, para: () => v.para, isN: () => v.n, yapti: k => v.b[k] || 0, cesit: () => Object.keys(v.b).length,
+  var: k => acik && !!v.alet[k], rutbe: () => RUTBE[rutbeNo()], sonraki: () => RUTBE[rutbeNo() + 1] || null,
+  // İşin ücreti: rütbe ve kamyonetle artar; ilk tekrarda %70, sonraki tekrarlarda %55 öder.
+  ucret: (taban, k) => acik ? Math.round(taban * RUTBE[rutbeNo()].c * (v.alet.kamyonet ? 1.25 : 1) * (v.b[k] > 1 ? .55 : v.b[k] ? .7 : 1) / 50) * 50 : taban,
+  // Teslim: kazanç cüzdana girer. Rütbe atladıysa yeni rütbe döner.
+  teslim(k, net) { if (!acik) return null; const r = rutbeNo(); if(!yaz({...v,para:Math.min(1e8,v.para+tam(net,1e7)),n:v.n+1,b:{...v.b,[k]:(v.b[k]||0)+1}}))return false; return rutbeNo() > r ? RUTBE[rutbeNo()] : null; },
+  al(k) { const a = ALETLER.find(q => q.k === k); if (!acik || !a || v.alet[k] || v.para < a.fiyat) return false; return yaz({...v,para:v.para-a.fiyat,alet:{...v.alet,[k]:1}}); },
+  harca(m) { const t = tam(m, 1e8); if (!acik || v.para < t) return false; return yaz({...v,para:v.para-t}); },
+  kazan(m) { if (!acik) return false; return yaz({...v,para:Math.min(1e8,v.para+tam(m,1e8))}); },
+  // Şu an alınabilecek en iyi alet; yoksa sıradaki hedef
+  oner: () => ALETLER.filter(a => !v.alet[a.k] && a.fiyat <= v.para).pop() || null, hedef: () => ALETLER.find(a => !v.alet[a.k]) || null };
+})();
